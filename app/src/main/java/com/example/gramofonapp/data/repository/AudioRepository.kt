@@ -1,13 +1,17 @@
 package com.example.gramofonapp.data.repository
 
+import android.content.ContentResolver
 import android.provider.MediaStore
-import android.content.Context
 import com.example.gramofonapp.data.audio.AudioFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 
-class AudioRepository() {
-    fun getAudioFiles(applicationContext: Context): MutableList<AudioFile> {
-        val songs: MutableList<AudioFile> = ArrayList()
+class AudioRepository(
+    private val contentResolver: ContentResolver
+) {
+    suspend fun getAudioFiles(): List<AudioFile> = withContext(Dispatchers.IO) {
+        val songs: MutableList<AudioFile> = mutableListOf<AudioFile>()
         val selection = MediaStore.Audio.Media.IS_MUSIC + " != 0"
         val projection = arrayOf(
             MediaStore.Audio.Media._ID,
@@ -19,7 +23,7 @@ class AudioRepository() {
             MediaStore.Audio.Media.DURATION
         )
 
-        applicationContext.contentResolver.query(
+        contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
             projection,
             selection,
@@ -48,6 +52,6 @@ class AudioRepository() {
             }
         }
 
-        return songs.sortedBy { it.title } as MutableList<AudioFile>
+        songs.sortedBy { it.title }
     } 
 }
