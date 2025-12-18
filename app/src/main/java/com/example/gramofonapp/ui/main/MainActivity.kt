@@ -32,11 +32,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var audioViewModel: AudioViewModel
     public lateinit var playerViewModel: PlayerViewModel
-//    private val playerViewModel: PlayerViewModel by viewModels()
 
-//    private val audioViewModel: AudioViewModel by viewModels()
-
-    private val fragList = listOf(SongsFragment.Companion.newInstance(), ArtistsFragment.Companion.newInstance())
+    private val fragList = listOf(
+        SongsFragment.Companion.newInstance(),
+        ArtistsFragment.Companion.newInstance()
+    )
     private val fragTitle = listOf("Songs", "Artists")
 
     @OptIn(UnstableApi::class)
@@ -62,7 +62,7 @@ class MainActivity : AppCompatActivity() {
 
             audioViewModel = ViewModelProvider(
                 this,
-                AudioFactory(application, AudioRepository())
+                AudioFactory(application, AudioRepository(application.contentResolver))
             )[AudioViewModel::class.java]
             playerViewModel = ViewModelProvider(this)[PlayerViewModel::class.java]
 
@@ -113,7 +113,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupRandButton() {
         binding.randButton.setOnClickListener {
-            playerViewModel.createRandomPlaylist(audioViewModel.songs)
+            playerViewModel.createRandomPlaylist(audioViewModel.songs.value)
         }
     }
 
