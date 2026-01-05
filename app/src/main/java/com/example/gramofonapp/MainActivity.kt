@@ -65,21 +65,21 @@ class MainActivity : AppCompatActivity() {
         val audioRepository: AudioRepository =
             CachingAudioRepository(LocalAudioRepository(application.contentResolver))
 
+        audioViewModel = ViewModelProvider(
+            this,
+            AudioFactory(application, audioRepository)
+        )[AudioViewModel::class.java]
+
+        playerViewModel = ViewModelProvider(
+            this,
+            MusicPlayerFactory(
+                ExoMusicPlayer(application),
+                PlaylistManager(audioRepository),
+            )
+        )[MusicPlayerViewModel::class.java]
+
         if (requestPermissions()) {
             binding.headerTV.text = "Search"
-
-            audioViewModel = ViewModelProvider(
-                this,
-                AudioFactory(application, audioRepository)
-            )[AudioViewModel::class.java]
-
-            playerViewModel = ViewModelProvider(
-                this,
-                MusicPlayerFactory(
-                    ExoMusicPlayer(application),
-                    PlaylistManager(audioRepository),
-                )
-            )[MusicPlayerViewModel::class.java]
 
             val contentVPAdapter = ContentVPAdapter(this, fragList)
             binding.fragmentPager.adapter = contentVPAdapter
