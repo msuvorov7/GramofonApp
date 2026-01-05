@@ -1,53 +1,35 @@
 package com.example.gramofonapp.player.domain
 
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
+import com.example.gramofonapp.data.repository.AudioRepository
+import com.example.gramofonapp.data.model.AudioFile
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlin.collections.filter
 
 
 class PlaylistManager(
-    private val player: MusicPlayer
+    private val audioRepository: AudioRepository,
 ) {
-    // Пробрасываем состояния плеера
-    val isPlaying: Flow<Boolean> = player.isPlaying
-    val currentTrack: Flow<TrackInfo?> = player.currentTrack
 
-    // Внутренняя очередь треков
-    private var playlist: List<Track> = emptyList()
+    private val _playlist = MutableStateFlow<List<AudioFile>>(emptyList())
+    val playlist: StateFlow<List<AudioFile>> = _playlist.asStateFlow()
 
-    // Основные операции
-    suspend fun playTrack(track: Track) {
-        player.playTrack(track)
+    suspend fun loadPlaylist() {
+        _playlist.value = audioRepository.getAudioFiles()
     }
 
-    suspend fun createRandomPlaylist(tracks: List<Track>) {
-        val shuffled = tracks.shuffled()
-        player.setPlaylist(shuffled)
+    suspend fun shufflePlaylist() {
+        _playlist.value = audioRepository.getAudioFiles().shuffled()
     }
 
-    suspend fun createArtistPlaylist(tracks: List<Track>, artist: String) {
-        val filtered = tracks
+    suspend fun artistPlaylist(artist: String) {
+        _playlist.value = audioRepository.getAudioFiles()
             .filter { it.artist == artist }
             .sortedBy { it.title }
-        player.setPlaylist(filtered)
     }
 
-    suspend fun togglePlayback() {
-        if (player.isPlaying.first()) {
-            player.pause()
-        } else {
-            player.play()
-        }
-    }
-
-    suspend fun next() {
-        player.next()
-    }
-
-    suspend fun previous() {
-        player.previous()
-    }
-
-    suspend fun seekTo(positionMs: Long) {
-        player.seekTo(positionMs)
+    suspend fun songPlaylist(songId: Long) {
+        _playlist.value = listOf(audioRepository.getAudioFileById(songId) as AudioFile)
     }
 }
