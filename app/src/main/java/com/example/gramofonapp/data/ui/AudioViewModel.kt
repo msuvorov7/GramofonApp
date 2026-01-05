@@ -1,9 +1,10 @@
-package com.example.gramofonapp.data.audio
+package com.example.gramofonapp.data.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gramofonapp.data.repository.AudioRepository
+import com.example.gramofonapp.data.model.AudioFile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

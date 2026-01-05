@@ -1,5 +1,7 @@
 package com.example.gramofonapp.player.domain
 
+import com.example.gramofonapp.player.model.Track
+import com.example.gramofonapp.player.model.TrackInfo
 import kotlinx.coroutines.flow.Flow
 
 interface MusicPlayer {
@@ -14,17 +16,5 @@ interface MusicPlayer {
     suspend fun setPlaylist(tracks: List<Track>)
     suspend fun playTrack(track: Track)
     suspend fun seekTo(positionMs: Long)
+    fun release()
 }
-
-data class Track(
-    val id: Long,
-    val title: String,
-    val artist: String,
-    val album: String?,
-    val uri: String
-)
-
-data class TrackInfo(
-    val title: String,
-    val artist: String
-)

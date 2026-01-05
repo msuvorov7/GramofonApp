@@ -8,18 +8,18 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
-import com.example.gramofonapp.data.audio.AudioViewModel
+import com.example.gramofonapp.data.ui.AudioViewModel
 import com.example.gramofonapp.databinding.FragmentArtistsBinding
-import com.example.gramofonapp.player.ui.PlayerViewModel
+import com.example.gramofonapp.player.ui.MusicPlayerViewModel
 import kotlinx.coroutines.launch
 
 class ArtistsFragment : Fragment() {
     private lateinit var binding: FragmentArtistsBinding
-    private val playerViewModel: PlayerViewModel by activityViewModels()
+    private val playerViewModel: MusicPlayerViewModel by activityViewModels()
     private val audioViewModel: AudioViewModel by activityViewModels()
 
     private val artistsAdapter = ArtistsAdapter { artist ->
-        playerViewModel.createArtistPlaylist(audioViewModel.songs.value, artist)
+        playerViewModel.createArtistPlaylist(artist)
     }
 
     override fun onCreateView(
