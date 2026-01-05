@@ -2,22 +2,31 @@ package com.example.gramofonapp.player.domain
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.util.Log
 import androidx.annotation.OptIn
+import androidx.core.content.ContextCompat
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.media3.common.Player
+import com.example.gramofonapp.player.model.Track
+import com.example.gramofonapp.player.model.TrackInfo
 import com.example.gramofonapp.player.service.MediaPlaybackService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.guava.await
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 
 
-class ExoPlayerMusicService(
-    private val context: Context
+class ExoMusicPlayer(
+    private val context: Context,
 ) : MusicPlayer {
 
     private var controller: MediaController? = null
@@ -29,26 +38,42 @@ class ExoPlayerMusicService(
 
 
     init {
-        connectToSession()
+        startServiceIfNeeded()
+        connectToSessionAsync()
     }
 
     @OptIn(UnstableApi::class)
-    private fun connectToSession() = runBlocking {
-        val sessionToken = SessionToken(
-            context,
-            ComponentName(context, MediaPlaybackService::class.java)
-        )
-        controller = MediaController.Builder(context, sessionToken)
-            .buildAsync()
-            .await()
+    private fun startServiceIfNeeded() {
+        val intent = Intent(context, MediaPlaybackService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ContextCompat.startForegroundService(context, intent)
+            Log.d("ExoPlayerMusicModel", "startForegroundService")
+        } else {
+            context.startService(intent)
+        }
+    }
 
+    private fun connectToSessionAsync() {
+        CoroutineScope(Dispatchers.Main + SupervisorJob()).launch {
+            val sessionToken = SessionToken(
+                context,
+                ComponentName(context, MediaPlaybackService::class.java)
+            )
+            controller = MediaController.Builder(context, sessionToken)
+                .buildAsync()
+                .await()
+            setupListeners()
+        }
+    }
+
+    private fun setupListeners() {
         controller?.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _isPlaying.value = isPlaying
             }
 
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                _currentTrack.value = mediaItem?.toTrackInfo()
+            override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+                _currentTrack.value = item?.toTrackInfo()
             }
         })
     }
@@ -91,6 +116,8 @@ class ExoPlayerMusicService(
     override suspend fun playTrack(track: Track) {
         val mediaItem = toMediaItem(track)
         controller?.apply {
+            stop()
+            clearMediaItems()
             setMediaItem(mediaItem)
             prepare()
             play()
@@ -119,7 +146,7 @@ class ExoPlayerMusicService(
         )
     }
 
-    fun release() {
+    override fun release() {
         controller?.release()
         controller = null
     }
