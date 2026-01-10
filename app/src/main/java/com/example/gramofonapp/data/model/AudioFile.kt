@@ -1,4 +1,4 @@
-package com.example.gramofonapp.data.audio
+package com.example.gramofonapp.data.model
 
 data class AudioFile(
     val id: Long,

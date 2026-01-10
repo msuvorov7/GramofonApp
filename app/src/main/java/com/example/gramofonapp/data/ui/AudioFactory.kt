@@ -1,4 +1,4 @@
-package com.example.gramofonapp.data.audio
+package com.example.gramofonapp.data.ui
 
 import android.app.Application
 import androidx.lifecycle.ViewModel
