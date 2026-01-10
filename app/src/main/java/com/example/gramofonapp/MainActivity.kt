@@ -1,0 +1,191 @@
+package com.example.gramofonapp
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.util.Log
+import android.widget.Toast
+import androidx.activity.enableEdgeToEdge
+import androidx.annotation.OptIn
+import androidx.annotation.RequiresApi
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.media3.common.util.UnstableApi
+import com.example.gramofonapp.data.repository.AudioRepository
+import com.example.gramofonapp.data.repository.CachingAudioRepository
+import com.example.gramofonapp.data.repository.LocalAudioRepository
+import com.example.gramofonapp.data.ui.AudioFactory
+import com.example.gramofonapp.data.ui.AudioViewModel
+import com.example.gramofonapp.databinding.ActivityMainBinding
+import com.example.gramofonapp.player.domain.ExoMusicPlayer
+import com.example.gramofonapp.player.domain.PlaylistManager
+import com.example.gramofonapp.player.ui.MusicPlayerFactory
+import com.example.gramofonapp.player.ui.MusicPlayerViewModel
+import com.example.gramofonapp.ui.ContentVPAdapter
+import com.example.gramofonapp.ui.artists.ArtistsFragment
+import com.example.gramofonapp.ui.songs.SongsFragment
+import com.google.android.material.tabs.TabLayoutMediator
+import kotlinx.coroutines.launch
+
+class MainActivity : AppCompatActivity() {
+    private lateinit var binding: ActivityMainBinding
+    private lateinit var audioViewModel: AudioViewModel
+    private lateinit var playerViewModel: MusicPlayerViewModel
+
+    private val fragList = listOf(
+        SongsFragment.Companion.newInstance(),
+        ArtistsFragment.Companion.newInstance()
+    )
+    private val fragTitle = listOf("Songs", "Artists")
+
+    @OptIn(UnstableApi::class)
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        binding = ActivityMainBinding.inflate(layoutInflater)
+
+        setContentView(binding.root)
+
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main)) { v, insets ->
+            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom)
+            insets
+        }
+
+        val audioRepository: AudioRepository =
+            CachingAudioRepository(LocalAudioRepository(application.contentResolver))
+
+        audioViewModel = ViewModelProvider(
+            this,
+            AudioFactory(application, audioRepository)
+        )[AudioViewModel::class.java]
+
+        playerViewModel = ViewModelProvider(
+            this,
+            MusicPlayerFactory(
+                ExoMusicPlayer(application),
+                PlaylistManager(audioRepository),
+            )
+        )[MusicPlayerViewModel::class.java]
+
+        if (requestPermissions()) {
+            binding.headerTV.text = "Search"
+
+            val contentVPAdapter = ContentVPAdapter(this, fragList)
+            binding.fragmentPager.adapter = contentVPAdapter
+            TabLayoutMediator(binding.footerLayout, binding.fragmentPager) { tab, pos ->
+                tab.text = fragTitle[pos]
+            }.attach()
+
+            Log.d("MainActivity", "onCreate - ViewModel hash: ${playerViewModel.hashCode()}")
+
+            setupPlayButton()
+            setupOrderButton()
+            setupRandButton()
+            setupNextButton()
+            setupPrevButton()
+
+        } else {
+            Toast.makeText(this, "Permission denied", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Log.d("Main Activity", "onStart")
+        // Подписываемся на состояния при каждом выходе на передний план
+        observePlayerState()
+        Log.d("MainActivity", "onStart - ViewModel hash: ${playerViewModel.hashCode()}")
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Log.d("MainActivity", "onPause - ViewModel hash: ${playerViewModel.hashCode()}")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Log.d("MainActivity", "onResume - ViewModel hash: ${playerViewModel.hashCode()}")
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        Log.d("MainActivity", "onDestroy - ViewModel hash: ${playerViewModel.hashCode()}")
+    }
+
+    @SuppressLint("RepeatOnLifecycleWrongUsage")
+    private fun observePlayerState() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                playerViewModel.currentTrack.collect { state ->
+                    binding.tvPlayingTitle.text = state?.title.orEmpty()
+                }
+            }
+        }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                playerViewModel.isPlaying.collect { state ->
+                    binding.playButton.text = if (state) "Pause" else "Play"
+                }
+            }
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun requestPermissions(): Boolean {
+        val mediaPermission = Manifest.permission.READ_MEDIA_AUDIO
+        if (ContextCompat.checkSelfPermission(this, mediaPermission) == PackageManager.PERMISSION_GRANTED) {
+            // permission granted
+            return true
+        } else {
+            // request permission
+            ActivityCompat.requestPermissions(this, arrayOf(mediaPermission), 1)
+        }
+        if (ContextCompat.checkSelfPermission(this, mediaPermission) == PackageManager.PERMISSION_GRANTED) {
+            return true
+        }
+        return false
+    }
+
+    private fun setupPlayButton() {
+        binding.playButton.setOnClickListener {
+            playerViewModel.togglePlayback()
+        }
+    }
+
+    private fun setupRandButton() {
+        binding.randButton.setOnClickListener {
+            playerViewModel.createRandomPlaylist()
+        }
+    }
+
+    private fun setupOrderButton() {
+        binding.orderButton.setOnClickListener {
+            playerViewModel.createOrderPlaylist()
+        }
+    }
+
+    private fun setupNextButton() {
+        binding.nextButton.setOnClickListener {
+            playerViewModel.next()
+        }
+    }
+
+    private fun setupPrevButton() {
+        binding.prevButton.setOnClickListener {
+            playerViewModel.previous()
+        }
+    }
+
+}

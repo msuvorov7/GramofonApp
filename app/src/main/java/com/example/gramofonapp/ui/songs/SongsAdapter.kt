@@ -1,54 +1,61 @@
 package com.example.gramofonapp.ui.songs
 
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import com.example.gramofonapp.R
-import com.example.gramofonapp.data.audio.AudioFile
+import com.example.gramofonapp.data.model.AudioFile
 import com.example.gramofonapp.databinding.ActivityAudioItemBinding
 
-class SongsAdapter(var songs: MutableList<AudioFile>): RecyclerView.Adapter<SongsAdapter.ViewHolder>() {
-    private var onClickListener: OnClickListener? = null
+class SongsAdapter(
+    private val onItemClick: (AudioFile) -> Unit
+) : ListAdapter<AudioFile, SongsAdapter.SongViewHolder>(DiffCallback) {
 
     override fun onCreateViewHolder(
         parent: ViewGroup,
         viewType: Int
-    ): ViewHolder {
-        val inflater = LayoutInflater.from(parent.context)
-        val view = inflater.inflate(R.layout.activity_audio_item, parent, false)
-        return ViewHolder(view)
+    ): SongViewHolder {
+        val binding = ActivityAudioItemBinding.inflate(
+            LayoutInflater.from(parent.context),
+            parent,
+            false
+        )
+        return SongViewHolder(binding, onItemClick)
     }
 
     override fun onBindViewHolder(
-        holder: ViewHolder,
+        holder: SongViewHolder,
         position: Int
     ) {
-        holder.bind(songs[position])
+        holder.bind(getItem(position))
+    }
 
-        holder.itemView.setOnClickListener {
-            onClickListener?.onClick(position, songs[position])
+    class SongViewHolder(
+        private val binding: ActivityAudioItemBinding,
+        private val onItemClick: (AudioFile) -> Unit
+    ) : RecyclerView.ViewHolder(binding.root) {
+
+        fun bind(song: AudioFile) {
+            binding.apply {
+                tvTitle.text = song.title
+                tvArtist.text = song.artist
+
+                // Обработка клика
+                itemView.setOnClickListener { onItemClick(song) }
+            }
         }
     }
 
-    override fun getItemCount(): Int {
-        return songs.size
-    }
+    companion object {
+        private val DiffCallback = object : DiffUtil.ItemCallback<AudioFile>() {
+            override fun areItemsTheSame(oldItem: AudioFile, newItem: AudioFile): Boolean {
+                return oldItem.id == newItem.id // Уникальность по ID
+            }
 
-    fun setOnClickListener(listener: OnClickListener?) {
-        this.onClickListener = listener
-    }
-
-    interface OnClickListener {
-        fun onClick(position: Int, song: AudioFile)
-    }
-
-    class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
-        val binding = ActivityAudioItemBinding.bind(view)
-
-        fun bind(audio: AudioFile) = with(binding){
-            tvTitle.text = audio.title
-            tvArtist.text = audio.artist
+            override fun areContentsTheSame(oldItem: AudioFile, newItem: AudioFile): Boolean {
+                return oldItem == newItem // Полное сравнение
+            }
         }
     }
 
