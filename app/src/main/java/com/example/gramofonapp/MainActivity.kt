@@ -90,6 +90,7 @@ class MainActivity : AppCompatActivity() {
             setupPlayButton()
             setupOrderButton()
             setupRandButton()
+            setupSwitchRepoButton()
             setupNextButton()
             setupPrevButton()
 
@@ -138,6 +139,14 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                playerViewModel.currentSource.collect { state ->
+                    binding.switchRepoButton.text = if (state == AudioSource.LOCAL) "Remote" else "Local"
+                }
+            }
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -165,6 +174,12 @@ class MainActivity : AppCompatActivity() {
     private fun setupRandButton() {
         binding.randButton.setOnClickListener {
             playerViewModel.createRandomPlaylist()
+        }
+    }
+
+    private fun setupSwitchRepoButton() {
+        binding.switchRepoButton.setOnClickListener {
+            playerViewModel.switchRepo()
         }
     }
 
