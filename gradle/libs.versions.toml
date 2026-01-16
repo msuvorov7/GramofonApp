@@ -1,5 +1,6 @@
 [versions]
 agp = "8.13.1"
+converterGson = "3.0.0"
 fragmentKtx = "1.8.9"
 kotlin = "2.2.21"
 coreKtx = "1.17.0"
@@ -11,10 +12,9 @@ kotlinxCoroutinesGuava = "<latest>"
 material = "1.13.0"
 activity = "1.12.0"
 constraintlayout = "2.2.1"
-#media3Exoplayer = "1.8.0"
-#media3Session = "1.8.0"
 recyclerview = "1.4.0"
 cardview = "1.0.0"
+retrofit = "3.0.0"
 viewpager2 = "1.1.0"
 media3 = "1.8.0"
 
@@ -28,6 +28,7 @@ androidx-media3-session = { module = "androidx.media3:media3-session", version.r
 androidx-media3-ui = { module = "androidx.media3:media3-ui", version.ref = "media3" }
 androidx-media3-ui-compose = { module = "androidx.media3:media3-ui-compose", version.ref = "media3" }
 androidx-viewpager2 = { module = "androidx.viewpager2:viewpager2", version.ref = "viewpager2" }
+converter-gson = { module = "com.squareup.retrofit2:converter-gson", version.ref = "converterGson" }
 fragment-ktx = { module = "androidx.fragment:fragment-ktx", version.ref = "fragmentKtx" }
 google-material = { module = "com.google.android.material:material" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
@@ -40,6 +41,7 @@ androidx-activity = { group = "androidx.activity", name = "activity", version.re
 androidx-constraintlayout = { group = "androidx.constraintlayout", name = "constraintlayout", version.ref = "constraintlayout" }
 androidx-recyclerview = { group = "androidx.recyclerview", name = "recyclerview", version.ref = "recyclerview" }
 androidx-cardview = { group = "androidx.cardview", name = "cardview", version.ref = "cardview" }
+retrofit = { module = "com.squareup.retrofit2:retrofit", version.ref = "retrofit" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
