@@ -53,6 +53,7 @@ class ExoMusicPlayer(
         }
     }
 
+    @OptIn(UnstableApi::class)
     private fun connectToSessionAsync() {
         CoroutineScope(Dispatchers.Main + SupervisorJob()).launch {
             val sessionToken = SessionToken(
