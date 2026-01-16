@@ -1,6 +1,7 @@
 package com.example.gramofonapp.ui.artists
 
 import android.os.Bundle
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -8,7 +9,6 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
-import com.example.gramofonapp.data.ui.AudioViewModel
 import com.example.gramofonapp.databinding.FragmentArtistsBinding
 import com.example.gramofonapp.player.ui.MusicPlayerViewModel
 import kotlinx.coroutines.launch
@@ -16,7 +16,6 @@ import kotlinx.coroutines.launch
 class ArtistsFragment : Fragment() {
     private lateinit var binding: FragmentArtistsBinding
     private val playerViewModel: MusicPlayerViewModel by activityViewModels()
-    private val audioViewModel: AudioViewModel by activityViewModels()
 
     private val artistsAdapter = ArtistsAdapter { artist ->
         playerViewModel.createArtistPlaylist(artist)
@@ -40,10 +39,15 @@ class ArtistsFragment : Fragment() {
         binding.artistsRV.adapter = artistsAdapter
 
         viewLifecycleOwner.lifecycleScope.launch {
-            audioViewModel.artists.collect { artists ->
+            playerViewModel.artists.collect { artists ->
                 artistsAdapter.submitList(artists)
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Log.d("ArtistsFragment", "onResume")
     }
 
     companion object {
