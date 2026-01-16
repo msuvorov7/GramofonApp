@@ -62,19 +62,17 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
-        val audioRepository: AudioRepository =
-            CachingAudioRepository(LocalAudioRepository(application.contentResolver))
-
-        audioViewModel = ViewModelProvider(
-            this,
-            AudioFactory(application, audioRepository)
-        )[AudioViewModel::class.java]
+        val repositoryFactory = AudioRepositoryFactory(
+            contentResolver = contentResolver,
+            baseUrl = "https://functions.yandexcloud.net/"
+        )
 
         playerViewModel = ViewModelProvider(
             this,
             MusicPlayerFactory(
                 ExoMusicPlayer(application),
-                PlaylistManager(audioRepository),
+                PlaylistManager(),
+                repositoryFactory,
             )
         )[MusicPlayerViewModel::class.java]
 
