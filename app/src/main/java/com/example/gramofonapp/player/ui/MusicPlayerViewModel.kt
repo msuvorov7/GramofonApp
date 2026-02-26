@@ -9,6 +9,8 @@ import com.example.gramofonapp.data.repository.AudioRepository
 import com.example.gramofonapp.data.repository.AudioRepositoryFactory
 import com.example.gramofonapp.player.domain.MusicPlayer
 import com.example.gramofonapp.player.domain.PlaylistManager
+import com.example.gramofonapp.player.model.ErrorState
+import com.example.gramofonapp.player.model.RepositoryErrorType
 import com.example.gramofonapp.player.model.Track
 import com.example.gramofonapp.player.model.TrackInfo
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +20,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.io.IOException
+import java.net.UnknownHostException
+import java.net.ConnectException
+import retrofit2.HttpException
 
 
 enum class AudioSource {
@@ -44,23 +50,63 @@ class MusicPlayerViewModel(
     private val _currentSource = MutableStateFlow(AudioSource.LOCAL)
     val currentSource: StateFlow<AudioSource> = _currentSource.asStateFlow()
 
+    private val _errorState = MutableStateFlow<ErrorState>(ErrorState.None)
+    val errorState: StateFlow<ErrorState> = _errorState.asStateFlow()
+
     init {
         loadSongs()
+        setupPlayerErrorListener()
         Log.d("PlayerViewModel", "Created/Reused")
     }
 
     fun loadSongs() {
         viewModelScope.launch {
             _isLoading.value = true
+            _errorState.value = ErrorState.None
+
             try {
                 val songsList = currentRepository.getAudioFiles()
                 _songs.value = songsList
                 _artists.value = getArtists(songsList)
+            } catch (e: UnknownHostException) {
+                _errorState.value = ErrorState.RepositoryError(
+                    _currentSource.value,
+                    RepositoryErrorType.Network,
+                    "UnknownHostException"
+                )
+                e.message?.let { Log.d("PlayerViewModel", it) }
+            } catch (e: ConnectException) {
+                _errorState.value = ErrorState.RepositoryError(
+                    _currentSource.value,
+                    RepositoryErrorType.Network,
+                    "ConnectException"
+                )
+            } catch (e: HttpException) {
+                val code = e.code()
+                _errorState.value = ErrorState.RepositoryError(
+                    _currentSource.value,
+                    RepositoryErrorType.Network,
+                    "HTTP-error: $code"
+                )
+            } catch (e: IOException) {
+                _errorState.value = ErrorState.RepositoryError(
+                    _currentSource.value,
+                    RepositoryErrorType.Network,
+                    "IOException"
+                )
             } catch (e: Exception) {
-                // Обработка ошибки (можно добавить _errorState)
-                Log.d("AudioViewModel", "Error with load songs: $e")
+                _errorState.value = ErrorState.GenericError(e.message ?: "Unknown error")
             }
+
             _isLoading.value = false
+        }
+    }
+
+    fun setupPlayerErrorListener() {
+        viewModelScope.launch {
+            musicPlayer.playerError.collect { error ->
+                _errorState.value = error
+            }
         }
     }
 
@@ -73,12 +119,16 @@ class MusicPlayerViewModel(
     }
 
     fun switchRepo() {
+        _songs.value = emptyList()
+        _artists.value = emptyList()
+
         if (_currentSource.value == AudioSource.LOCAL) {
             try {
                 switchToRemote()
                 _currentSource.value = AudioSource.REMOTE
             } catch (e: Exception) {
                 Log.d("MusicPlayerViewModel", "Error in switchToRemote: $e")
+                _errorState.value = ErrorState.GenericError("Error in switchToRemote")
             }
         } else {
             try {
@@ -86,6 +136,7 @@ class MusicPlayerViewModel(
                 _currentSource.value = AudioSource.LOCAL
             } catch (e: Exception) {
                 Log.d("MusicPlayerViewModel", "Error in switchToLocal: $e")
+                _errorState.value = ErrorState.GenericError("Error in switchToLocal")
             }
         }
     }
@@ -184,6 +235,11 @@ class MusicPlayerViewModel(
 
     fun seekTo(positionMs: Long) {
         viewModelScope.launch { musicPlayer.seekTo(positionMs) }
+    }
+
+    suspend fun clearError() {
+        _errorState.value = ErrorState.None
+        musicPlayer.clearError()
     }
 
     override fun onCleared() {

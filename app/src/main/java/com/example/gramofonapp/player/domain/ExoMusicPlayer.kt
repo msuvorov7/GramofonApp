@@ -10,12 +10,15 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.media3.common.Player
 import com.example.gramofonapp.player.model.Track
 import com.example.gramofonapp.player.model.TrackInfo
 import com.example.gramofonapp.player.service.MediaPlaybackService
+import com.example.gramofonapp.player.model.ErrorState
+import com.example.gramofonapp.player.model.PlayerErrorType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +38,9 @@ class ExoMusicPlayer(
 
     private val _currentTrack = MutableStateFlow<TrackInfo?>(null)
     override val currentTrack: Flow<TrackInfo?> = _currentTrack
+
+    private val _playerError = MutableStateFlow<ErrorState>(ErrorState.None)
+    override val playerError: StateFlow<ErrorState> = _playerError.asStateFlow()
 
 
     init {
@@ -76,7 +82,32 @@ class ExoMusicPlayer(
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
                 _currentTrack.value = item?.toTrackInfo()
             }
+
+            override fun onPlayerError(error: PlaybackException) {
+                handlePlayerError(error)
+            }
         })
+    }
+
+    private fun handlePlayerError(error: PlaybackException) {
+        when (error.errorCode) {
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> {
+                _playerError.value = ErrorState.PlayerError(PlayerErrorType.Network, "Network Error")
+            }
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> {
+                _playerError.value = ErrorState.PlayerError(PlayerErrorType.Network, "Network Error")
+            }
+            PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED -> {
+                _playerError.value = ErrorState.PlayerError(PlayerErrorType.Format, "Unsupported format")
+            }
+            PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> {
+                _playerError.value = ErrorState.PlayerError(PlayerErrorType.Decoder, "Decoder error")
+            }
+            else -> {
+                _playerError.value = ErrorState.PlayerError(PlayerErrorType.Generic, "Generic: ${error.message}")
+            }
+        }
+        Log.e("ExoMusicPlayer", "Player error: $error", error.cause)
     }
 
     override suspend fun play() {
@@ -102,6 +133,11 @@ class ExoMusicPlayer(
     override suspend fun seekTo(positionMs: Long) {
         controller?.seekTo(positionMs)
     }
+
+    override suspend fun clearError() {
+        _playerError.value = ErrorState.None
+    }
+
 
     override suspend fun setPlaylist(tracks: List<Track>) {
         val mediaItems = tracks.map {it -> toMediaItem(it) }
