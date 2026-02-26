@@ -8,13 +8,15 @@ import kotlinx.coroutines.withContext
 import retrofit2.Retrofit
 import retrofit2.http.GET
 import retrofit2.converter.gson.GsonConverterFactory
+import com.google.gson.annotations.SerializedName
+import retrofit2.http.Body
 
 
 data class RemoteTrack(
-    val id: Long,
-    val title: String,
-    val artist: String,
-    val source_url: String
+    @SerializedName("id") val id: Long,
+    @SerializedName("title") val title: String,
+    @SerializedName("artist") val artist: String,
+    @SerializedName("source_url") val sourceUrl: String,
 )
 
 data class RemoteTracksResponse(
@@ -52,7 +54,7 @@ class RemoteAudioRepository(
                 artist = track.artist,
                 album = "", // или null, если поле необязательно
                 duration = 0, // или null
-                uri = track.source_url
+                uri = track.sourceUrl
             )
         }
     }
@@ -66,10 +68,11 @@ class RemoteAudioRepository(
                 artist = track.artist,
                 album = "", // или null, если поле необязательно
                 duration = 0, // или null
-                uri = track.source_url
+                uri = track.sourceUrl
             )
         }
         val result = tracks.filter { it.id == id }
+        Log.d("RemoteAudioRepository", result.toString())
         return if (result.isNotEmpty()) {
             result[0]
         } else null

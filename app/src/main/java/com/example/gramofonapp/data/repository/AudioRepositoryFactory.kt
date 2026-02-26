@@ -7,8 +7,10 @@ class AudioRepositoryFactory(
     private val baseUrl: String
 ) {
 
-    fun createLocalRepository(): AudioRepository =
-        LocalAudioRepository(contentResolver)
+    fun createLocalRepository(): AudioRepository {
+        val localRepo = LocalAudioRepository(contentResolver)
+        return localRepo
+    }
 
     fun createRemoteRepository(): AudioRepository {
         val apiService = MusicApi().createApiService(baseUrl)
