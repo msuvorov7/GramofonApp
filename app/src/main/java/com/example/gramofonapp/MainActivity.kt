@@ -28,12 +28,15 @@ import com.example.gramofonapp.data.ui.AudioViewModel
 import com.example.gramofonapp.databinding.ActivityMainBinding
 import com.example.gramofonapp.player.domain.ExoMusicPlayer
 import com.example.gramofonapp.player.domain.PlaylistManager
+import com.example.gramofonapp.player.ui.AudioSource
+import com.example.gramofonapp.player.model.ErrorState
 import com.example.gramofonapp.player.ui.MusicPlayerFactory
 import com.example.gramofonapp.player.ui.MusicPlayerViewModel
 import com.example.gramofonapp.ui.ContentVPAdapter
 import com.example.gramofonapp.ui.artists.ArtistsFragment
 import com.example.gramofonapp.ui.songs.SongsFragment
 import com.google.android.material.tabs.TabLayoutMediator
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
@@ -93,6 +96,7 @@ class MainActivity : AppCompatActivity() {
             setupSwitchRepoButton()
             setupNextButton()
             setupPrevButton()
+            setupErrorStateHandler()
 
         } else {
             Toast.makeText(this, "Permission denied", Toast.LENGTH_SHORT).show()
@@ -199,6 +203,28 @@ class MainActivity : AppCompatActivity() {
         binding.prevButton.setOnClickListener {
             playerViewModel.previous()
         }
+    }
+
+    private fun setupErrorStateHandler() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                playerViewModel.errorState.collect { error ->
+                    when (error) {
+                        ErrorState.None -> {}
+                        is ErrorState.PlayerError -> showError(error.message)
+                        is ErrorState.RepositoryError -> showError(error.message)
+                        is ErrorState.PlaylistError -> showError(error.message)
+                        is ErrorState.GenericError -> showError(error.message)
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun showError(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+//        binding.tvPlayingTitle.text = message
+        playerViewModel.clearError()
     }
 
 }
