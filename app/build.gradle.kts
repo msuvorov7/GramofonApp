@@ -58,7 +58,12 @@ dependencies {
     implementation(libs.google.material)
     implementation(libs.kotlinx.coroutines.guava)
     implementation(libs.androidx.media3.session)
+    implementation(libs.retrofit)
+    implementation(libs.converter.gson)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
+
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.media3:media3-datasource-okhttp:1.3.0")
 }

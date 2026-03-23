@@ -50,6 +50,14 @@
             android:layout_height="wrap_content"
             android:textSize="20dp"
             android:text="Rand" />
+
+        <Button
+            android:id="@+id/switchRepoButton"
+            style="?android:attr/buttonBarButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textSize="20dp"
+            android:text="Remote" />
     </LinearLayout>
 
     <LinearLayout
