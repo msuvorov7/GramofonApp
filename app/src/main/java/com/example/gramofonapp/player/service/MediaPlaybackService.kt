@@ -17,6 +17,8 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.example.gramofonapp.MainActivity
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 
 @UnstableApi
 class MediaPlaybackService : MediaSessionService() {
@@ -36,23 +38,31 @@ class MediaPlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
 
-        createNotificationChannel()
-        startForeground(NOTIFICATION_ID, createInitialNotification())
+//        createNotificationChannel()
+//        startForeground(NOTIFICATION_ID, createInitialNotification())
 
-        player = ExoPlayer.Builder(this).build()
+        // Создаем атрибуты аудио (говорим системе, что мы играем музыку)
+        val audioAttributes = AudioAttributes.Builder()
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .setUsage(C.USAGE_MEDIA)
+            .build()
+
+        player = ExoPlayer.Builder(this)
+            .setAudioAttributes(audioAttributes, true)
+            .build()
 
         mediaSession = MediaSession.Builder(this, player)
             .setId(SESSION_NAME)
             .setSessionActivity(createContentIntent())
             .build()
 
-        notificationProvider = DefaultMediaNotificationProvider
-            .Builder(this)
-            .setChannelId(CHANNEL_ID)
-            .setNotificationId(NOTIFICATION_ID)
-            .build()
+//        notificationProvider = DefaultMediaNotificationProvider
+//            .Builder(this)
+//            .setChannelId(CHANNEL_ID)
+//            .setNotificationId(NOTIFICATION_ID)
+//            .build()
 
-        setMediaNotificationProvider(notificationProvider)
+//        setMediaNotificationProvider(notificationProvider)
     }
 
     private fun createInitialNotification(): Notification {
@@ -93,15 +103,18 @@ class MediaPlaybackService : MediaSessionService() {
         controllerInfo: MediaSession.ControllerInfo
     ): MediaSession = mediaSession
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        super.onStartCommand(intent, flags, startId)
-        return START_STICKY
-    }
+//    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+//        super.onStartCommand(intent, flags, startId)
+//        return START_STICKY
+//    }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        player.pause()
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        val player = mediaSession.player
+        if (!player.playWhenReady || player.mediaItemCount == 0) {
+            // Если музыка на паузе — останавливаем сервис полностью
+            stopSelf()
+        }
+        // Если музыка играет — ничего не делаем, она продолжит играть в фоне
     }
 
     override fun onDestroy() {

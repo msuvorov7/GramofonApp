@@ -5,12 +5,12 @@ import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import com.example.gramofonapp.data.model.AudioFile
+import com.example.gramofonapp.player.model.Track
 import com.example.gramofonapp.databinding.ActivityAudioItemBinding
 
 class SongsAdapter(
-    private val onItemClick: (AudioFile) -> Unit
-) : ListAdapter<AudioFile, SongsAdapter.SongViewHolder>(DiffCallback) {
+    private val onItemClick: (Track) -> Unit
+) : ListAdapter<Track, SongsAdapter.SongViewHolder>(DiffCallback) {
 
     override fun onCreateViewHolder(
         parent: ViewGroup,
@@ -33,10 +33,10 @@ class SongsAdapter(
 
     class SongViewHolder(
         private val binding: ActivityAudioItemBinding,
-        private val onItemClick: (AudioFile) -> Unit
+        private val onItemClick: (Track) -> Unit
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(song: AudioFile) {
+        fun bind(song: Track) {
             binding.apply {
                 tvTitle.text = song.title
                 tvArtist.text = song.artist
@@ -48,12 +48,12 @@ class SongsAdapter(
     }
 
     companion object {
-        private val DiffCallback = object : DiffUtil.ItemCallback<AudioFile>() {
-            override fun areItemsTheSame(oldItem: AudioFile, newItem: AudioFile): Boolean {
+        private val DiffCallback = object : DiffUtil.ItemCallback<Track>() {
+            override fun areItemsTheSame(oldItem: Track, newItem: Track): Boolean {
                 return oldItem.id == newItem.id // Уникальность по ID
             }
 
-            override fun areContentsTheSame(oldItem: AudioFile, newItem: AudioFile): Boolean {
+            override fun areContentsTheSame(oldItem: Track, newItem: Track): Boolean {
                 return oldItem == newItem // Полное сравнение
             }
         }
