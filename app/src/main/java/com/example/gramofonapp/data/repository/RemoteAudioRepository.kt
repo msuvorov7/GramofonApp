@@ -1,15 +1,15 @@
 package com.example.gramofonapp.data.repository
 
 import android.util.Log
-import com.example.gramofonapp.data.model.AudioFile
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.example.gramofonapp.player.model.Track
 
 import retrofit2.Retrofit
 import retrofit2.http.GET
+import retrofit2.http.POST
 import retrofit2.converter.gson.GsonConverterFactory
 import com.google.gson.annotations.SerializedName
 import retrofit2.http.Body
+import retrofit2.http.Query
 
 
 data class RemoteTrack(
@@ -19,14 +19,29 @@ data class RemoteTrack(
     @SerializedName("source_url") val sourceUrl: String,
 )
 
+data class ShuffleRequest(
+    @SerializedName("last_shuffle_index") val lastShuffleIndex: Long? = null,
+    @SerializedName("batch_limit") val batchLimit: Int? = null
+)
+
 data class RemoteTracksResponse(
-    val tracks: List<RemoteTrack>
+    @SerializedName("tracks") val tracks: List<RemoteTrack>,
+    @SerializedName("next_cursor") val nextCursor: Long? = null,
+    @SerializedName("has_more") val hasMore: Boolean = false
 )
 
 
 interface MusicApiService {
-    @GET("tracks")
-    suspend fun fetchSongs(): RemoteTracksResponse
+    @GET("asd")
+    suspend fun fetchSongs(
+        @Query("cursor") cursor: Long? = null,
+        @Query("limit") limit: Int = 5
+    ): RemoteTracksResponse
+
+    @POST("asd") // Путь тот же, но метод POST
+    suspend fun fetchShuffleBatch(
+        @Body request: ShuffleRequest
+    ): RemoteTracksResponse
 }
 
 class MusicApi {
@@ -44,59 +59,100 @@ class MusicApi {
 class RemoteAudioRepository(
     private val musicApi: MusicApiService
 ): AudioRepository {
-    override suspend fun getAudioFiles(): List<AudioFile> {
-        val response = musicApi.fetchSongs()
-        Log.d("RemoteAudioRepository", response.toString())
-        return response.tracks.map { track ->
-            AudioFile(
-                id = track.id,
-                title = track.title,
-                artist = track.artist,
-                album = "", // или null, если поле необязательно
-                duration = 0, // или null
-                uri = track.sourceUrl
-            )
-        }
-    }
 
-    override suspend fun getAudioFileById(id: Long): AudioFile? {
-        val response = musicApi.fetchSongs()
+    override suspend fun loadShuffleBatch(token: String?, limit: Int): Result<PagedResult<Track>> = runCatching {
+        val cursor = token?.toLongOrNull()
+        val request = ShuffleRequest(lastShuffleIndex = cursor, batchLimit = limit)
+        Log.d("RemoteAudioRepository", "Request for shuffle batch: $cursor")
+
+        val response = musicApi.fetchShuffleBatch(request)
+
+        Log.d(
+            "RemoteAudioRepository",
+            "Got: ${response.tracks.size}. Next cursor: ${response.nextCursor}. Has more: ${response.hasMore}"
+        )
+
+        if (response.tracks.isEmpty()) {
+            Log.d("RemoteAudioRepository", "Tracks is empty")
+        }
+
         val tracks = response.tracks.map { track ->
-            AudioFile(
+            Track(
                 id = track.id,
                 title = track.title,
                 artist = track.artist,
-                album = "", // или null, если поле необязательно
-                duration = 0, // или null
+                album = "",
+                duration = 0,
                 uri = track.sourceUrl
             )
         }
-        val result = tracks.filter { it.id == id }
-        Log.d("RemoteAudioRepository", result.toString())
-        return if (result.isNotEmpty()) {
-            result[0]
-        } else null
+        val nextToken = if (response.hasMore) response.nextCursor?.toString() else null
+
+        PagedResult(tracks, nextToken)
     }
 
-    override suspend fun updateAudioFile(audioFile: AudioFile): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun resetShuffleState(): Result<Boolean> = runCatching {
+//        currentShuffleCursor = null
+        Log.d("RemoteAudioRepository", "resetShuffleState")
+        true
+    }
+
+    override suspend fun getAudioFiles(token: String?, limit: Int): Result<PagedResult<Track>> = runCatching {
+        val cursor = token?.toLongOrNull()
+        Log.d("RemoteAudioRepository", "Requesting ordered batch with cursor: $cursor, limit: $limit")
+
+        val response = musicApi.fetchSongs(cursor = cursor, limit = limit)
+
+        val tracks = response.tracks.map { track ->
+            Track(
+                id = track.id,
+                title = track.title,
+                artist = track.artist,
+                album = "",
+                duration = 0,
+                uri = track.sourceUrl
+            )
+        }
+
+        val nextToken = if (response.hasMore) response.nextCursor?.toString() else null
+
+        PagedResult(tracks, nextToken)
+    }
+
+    override suspend fun getAudioFileById(id: Long): Result<Track?> = runCatching {
+        val response = musicApi.fetchSongs()
+        val track = response.tracks.find { it.id == id }
+        track?.let {
+            Track(
+                id = it.id,
+                title = it.title,
+                artist = it.artist,
+                album = "",
+                duration = 0,
+                uri = it.sourceUrl
+            )
+        }
+    }
+
+    override suspend fun updateAudioFile(audioFile: Track): Result<Boolean> = runCatching {
         // Обновление записи в MediaStore
         // ...
         true // заглушка
     }
 
-    override suspend fun addAudioFile(audioFile: AudioFile): Long? = withContext(Dispatchers.IO) {
+    override suspend fun addAudioFile(audioFile: Track): Result<Long?> = runCatching {
         // Добавление нового файла в MediaStore
         // ...
         null // заглушка
     }
 
-    override suspend fun deleteAudioFile(id: Long): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun deleteAudioFile(id: Long): Result<Boolean> = runCatching {
         // Удаление из MediaStore
         // ...
         true // заглушка
     }
 
-    override suspend fun containsAudioFile(id: Long): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun containsAudioFile(id: Long): Result<Boolean> = runCatching {
         // Проверка существования файла
         // ...
         false // заглушка
