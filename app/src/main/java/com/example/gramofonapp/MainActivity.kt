@@ -20,11 +20,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.util.UnstableApi
-import com.example.gramofonapp.data.repository.AudioRepository
-import com.example.gramofonapp.data.repository.CachingAudioRepository
-import com.example.gramofonapp.data.repository.LocalAudioRepository
-import com.example.gramofonapp.data.ui.AudioFactory
-import com.example.gramofonapp.data.ui.AudioViewModel
+import com.example.gramofonapp.data.repository.AudioRepositoryFactory
 import com.example.gramofonapp.databinding.ActivityMainBinding
 import com.example.gramofonapp.player.domain.ExoMusicPlayer
 import com.example.gramofonapp.player.domain.PlaylistManager
@@ -36,19 +32,22 @@ import com.example.gramofonapp.ui.ContentVPAdapter
 import com.example.gramofonapp.ui.artists.ArtistsFragment
 import com.example.gramofonapp.ui.songs.SongsFragment
 import com.google.android.material.tabs.TabLayoutMediator
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
+//emulator -avd "Pixel_8a" -writable-system
+
+@UnstableApi
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
-    private lateinit var audioViewModel: AudioViewModel
     private lateinit var playerViewModel: MusicPlayerViewModel
-
     private val fragList = listOf(
-        SongsFragment.Companion.newInstance(),
-        ArtistsFragment.Companion.newInstance()
+        SongsFragment.newInstance(),
+        ArtistsFragment.newInstance()
     )
-    private val fragTitle = listOf("Songs", "Artists")
+    private val fragTitle = listOf(
+        "Songs",
+        "Artists",
+    )
 
     @OptIn(UnstableApi::class)
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -148,6 +147,26 @@ class MainActivity : AppCompatActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 playerViewModel.currentSource.collect { state ->
                     binding.switchRepoButton.text = if (state == AudioSource.LOCAL) "Remote" else "Local"
+                }
+            }
+        }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                playerViewModel.isLoading.collect { isLoading ->
+                    // Блокируем кнопки смены репозитория и управления плейлистом во время загрузки
+                    binding.switchRepoButton.isEnabled = !isLoading
+                    binding.orderButton.isEnabled = !isLoading
+                    binding.randButton.isEnabled = !isLoading
+
+                    // Опционально: можно менять текст или прозрачность, чтобы пользователь видел, что идет загрузка
+                    if (isLoading) {
+                        binding.headerTV.text = "Loading..."
+                        binding.switchRepoButton.alpha = 0.5f
+                    } else {
+                        binding.headerTV.text = "Search"
+                        binding.switchRepoButton.alpha = 1.0f
+                    }
                 }
             }
         }
