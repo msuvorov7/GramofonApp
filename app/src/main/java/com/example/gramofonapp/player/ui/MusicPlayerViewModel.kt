@@ -4,7 +4,6 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.util.UnstableApi
-import com.example.gramofonapp.data.model.AudioFile
 import com.example.gramofonapp.data.repository.AudioRepository
 import com.example.gramofonapp.data.repository.AudioRepositoryFactory
 import com.example.gramofonapp.player.domain.MusicPlayer
@@ -13,6 +12,7 @@ import com.example.gramofonapp.player.model.ErrorState
 import com.example.gramofonapp.player.model.RepositoryErrorType
 import com.example.gramofonapp.player.model.Track
 import com.example.gramofonapp.player.model.TrackInfo
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -38,8 +38,8 @@ class MusicPlayerViewModel(
 ) : ViewModel() {
 
     var currentRepository: AudioRepository = audioRepositoryFactory.createLocalRepository()
-    private val _songs = MutableStateFlow<List<AudioFile>>(emptyList())
-    val songs: StateFlow<List<AudioFile>> = _songs.asStateFlow()
+    private val _songs = MutableStateFlow<List<Track>>(emptyList())
+    val songs: StateFlow<List<Track>> = _songs.asStateFlow()
 
     private val _artists = MutableStateFlow<List<String>>(emptyList())
     val artists: StateFlow<List<String>> = _artists.asStateFlow()
@@ -53,53 +53,71 @@ class MusicPlayerViewModel(
     private val _errorState = MutableStateFlow<ErrorState>(ErrorState.None)
     val errorState: StateFlow<ErrorState> = _errorState.asStateFlow()
 
+    private var uiSongsToken: String? = null
+    private var isUiLoading = false
+
+    enum class PlaybackMode { SHUFFLE, ORDERED }
+    private var currentMode = PlaybackMode.ORDERED
+
+    private val exceptionHandler = CoroutineExceptionHandler { _, exception ->
+        Log.e("MusicPlayerViewModel", "Unhandled exception caught by handler", exception)
+        _errorState.value = ErrorState.GenericError(exception.message ?: "Неизвестная ошибка")
+        isUiLoading = false
+        _isLoading.value = false
+    }
+
     init {
         loadSongs()
         setupPlayerErrorListener()
+        setupPaginationListener()
         Log.d("PlayerViewModel", "Created/Reused")
     }
 
-    fun loadSongs() {
-        viewModelScope.launch {
-            _isLoading.value = true
-            _errorState.value = ErrorState.None
+    fun loadSongs(isReset: Boolean = true) {
+        if (isUiLoading) return
+        if (!isReset && uiSongsToken == null && _songs.value.isNotEmpty()) return
 
-            try {
-                val songsList = currentRepository.getAudioFiles()
-                _songs.value = songsList
-                _artists.value = getArtists(songsList)
-            } catch (e: UnknownHostException) {
-                _errorState.value = ErrorState.RepositoryError(
-                    _currentSource.value,
-                    RepositoryErrorType.Network,
-                    "UnknownHostException"
-                )
-                e.message?.let { Log.d("PlayerViewModel", it) }
-            } catch (e: ConnectException) {
-                _errorState.value = ErrorState.RepositoryError(
-                    _currentSource.value,
-                    RepositoryErrorType.Network,
-                    "ConnectException"
-                )
-            } catch (e: HttpException) {
-                val code = e.code()
-                _errorState.value = ErrorState.RepositoryError(
-                    _currentSource.value,
-                    RepositoryErrorType.Network,
-                    "HTTP-error: $code"
-                )
-            } catch (e: IOException) {
-                _errorState.value = ErrorState.RepositoryError(
-                    _currentSource.value,
-                    RepositoryErrorType.Network,
-                    "IOException"
-                )
-            } catch (e: Exception) {
-                _errorState.value = ErrorState.GenericError(e.message ?: "Unknown error")
+        viewModelScope.launch(exceptionHandler) {
+            isUiLoading = true
+
+            if (isReset) {
+                _isLoading.value = true
+                _errorState.value = ErrorState.None
+                uiSongsToken = null
+                _songs.value = emptyList()
             }
 
+            val result = currentRepository.getAudioFiles(token = uiSongsToken, limit = 10)
+            result.fold(
+                onSuccess = { pagedResult ->
+                    uiSongsToken = pagedResult.nextToken
+                    val currentList = _songs.value
+                    _songs.value = currentList + pagedResult.items
+                    _artists.value = getArtists(_songs.value)
+                },
+                onFailure = { e ->
+                    handleRepositoryError(e)
+                }
+            )
+
+            isUiLoading = false
             _isLoading.value = false
         }
+    }
+
+    private fun handleRepositoryError(e: Throwable) {
+        Log.e("MusicPlayerViewModel", "Repository Error", e)
+        val message = when (e) {
+            is UnknownHostException, is ConnectException -> "Нет подключения к интернету"
+            is HttpException -> "Ошибка сервера: ${e.code()}"
+            is IOException -> "Сетевая ошибка"
+            else -> e.message ?: "Неизвестная ошибка загрузки"
+        }
+        _errorState.value = ErrorState.RepositoryError(
+            _currentSource.value,
+            RepositoryErrorType.Network,
+            message
+        )
     }
 
     fun setupPlayerErrorListener() {
@@ -110,7 +128,27 @@ class MusicPlayerViewModel(
         }
     }
 
-    fun getArtists(songs: List<AudioFile>): List<String> {
+    private fun setupPaginationListener() {
+        viewModelScope.launch(exceptionHandler) {
+            musicPlayer.requireMoreTracks.collect {
+                loadMoreTracks()
+            }
+        }
+    }
+
+    private suspend fun loadMoreTracks() {
+        val newTracks = if (currentMode == PlaybackMode.SHUFFLE) {
+            playlistManager.shufflePlaylist(currentRepository, isReset = false)
+        } else {
+            playlistManager.loadPlaylist(currentRepository, isReset = false)
+        }
+
+        if (newTracks.isNotEmpty()) {
+            musicPlayer.appendTracks(newTracks)
+        }
+    }
+
+    fun getArtists(songs: List<Track>): List<String> {
         return songs
             .map { it.artist.trim() }
             .filter { it.isNotEmpty() }
@@ -123,21 +161,11 @@ class MusicPlayerViewModel(
         _artists.value = emptyList()
 
         if (_currentSource.value == AudioSource.LOCAL) {
-            try {
-                switchToRemote()
-                _currentSource.value = AudioSource.REMOTE
-            } catch (e: Exception) {
-                Log.d("MusicPlayerViewModel", "Error in switchToRemote: $e")
-                _errorState.value = ErrorState.GenericError("Error in switchToRemote")
-            }
+            switchToRemote()
+            _currentSource.value = AudioSource.REMOTE
         } else {
-            try {
-                switchToLocal()
-                _currentSource.value = AudioSource.LOCAL
-            } catch (e: Exception) {
-                Log.d("MusicPlayerViewModel", "Error in switchToLocal: $e")
-                _errorState.value = ErrorState.GenericError("Error in switchToLocal")
-            }
+            switchToLocal()
+            _currentSource.value = AudioSource.LOCAL
         }
     }
 
@@ -166,56 +194,53 @@ class MusicPlayerViewModel(
         null
     )
 
-    fun audioToTrack(audio: AudioFile): Track {
-        return Track(
-            audio.id,
-            audio.title,
-            audio.artist,
-            audio.album,
-            audio.uri,
-        )
-    }
-
-    fun createSongPlaylist(songId: Long) {
-        viewModelScope.launch {
-            playlistManager.songPlaylist(currentRepository, songId)
+    fun createSongPlaylist(track: Track) {
+        viewModelScope.launch(exceptionHandler) {
+            playlistManager.setSingleTrack(track)
             musicPlayer.setPlaylist(
-                playlistManager.playlist.value.map { audio -> audioToTrack(audio)}
+                playlistManager.playlist.value
             )
         }
     }
 
     fun createOrderPlaylist() {
-        viewModelScope.launch {
-            playlistManager.loadPlaylist(currentRepository)
+        viewModelScope.launch(exceptionHandler) {
+            currentMode = PlaybackMode.ORDERED
+            playlistManager.loadPlaylist(currentRepository, isReset = true)
             musicPlayer.setPlaylist(
-                playlistManager.playlist.value.map { audio -> audioToTrack(audio)}
+                playlistManager.playlist.value
             )
         }
     }
 
     fun createRandomPlaylist() {
-        viewModelScope.launch {
-            playlistManager.shufflePlaylist(currentRepository)
+        viewModelScope.launch(exceptionHandler) {
+            currentMode = PlaybackMode.SHUFFLE
+            playlistManager.shufflePlaylist(currentRepository, isReset = true)
             musicPlayer.setPlaylist(
-                playlistManager.playlist.value.map { audio -> audioToTrack(audio)}
+                playlistManager.playlist.value
             )
         }
     }
 
     fun createArtistPlaylist(artist: String) {
-        viewModelScope.launch {
-            playlistManager.artistPlaylist(currentRepository, artist)
+        viewModelScope.launch(exceptionHandler) {
+            val isLocal = _currentSource.value == AudioSource.LOCAL
+            playlistManager.artistPlaylist(
+                currentRepository,
+                artist,
+                _songs.value,
+                isLocal
+            )
             musicPlayer.setPlaylist(
-                playlistManager.playlist.value.map { audio -> audioToTrack(audio)}
+                playlistManager.playlist.value
             )
         }
     }
 
     fun togglePlayback() {
-        Log.d("MusicPlayerViewModel", musicPlayer.isPlaying.toString())
-        viewModelScope.launch {
-            if (!playlistManager.playlist.value.isEmpty()) {
+        viewModelScope.launch(exceptionHandler) {
+            if (!playlistManager.playlist.value.isEmpty() || currentTrack.value != null) {
                 if (musicPlayer.isPlaying.first()) {
                     musicPlayer.pause()
                 } else {
@@ -226,15 +251,15 @@ class MusicPlayerViewModel(
     }
 
     fun next() {
-        viewModelScope.launch { musicPlayer.next() }
+        viewModelScope.launch(exceptionHandler) { musicPlayer.next() }
     }
 
     fun previous() {
-        viewModelScope.launch { musicPlayer.previous() }
+        viewModelScope.launch(exceptionHandler) { musicPlayer.previous() }
     }
 
     fun seekTo(positionMs: Long) {
-        viewModelScope.launch { musicPlayer.seekTo(positionMs) }
+        viewModelScope.launch(exceptionHandler) { musicPlayer.seekTo(positionMs) }
     }
 
     suspend fun clearError() {
