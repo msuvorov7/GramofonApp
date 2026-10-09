@@ -1,4 +1,4 @@
-package com.example.gramofonapp.player.domain
+package com.example.gramofonapp.data.media
 
 import android.content.ComponentName
 import android.content.Context
@@ -7,31 +7,26 @@ import android.os.Build
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
-import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
-import androidx.media3.common.Player
-import com.example.gramofonapp.player.model.Track
-import com.example.gramofonapp.player.model.TrackInfo
-import com.example.gramofonapp.player.service.MediaPlaybackService
-import com.example.gramofonapp.player.model.ErrorState
-import com.example.gramofonapp.player.model.PlayerErrorType
+import com.example.gramofonapp.domain.models.ErrorState
+import com.example.gramofonapp.domain.models.PlayerErrorType
+import com.example.gramofonapp.domain.models.Track
+import com.example.gramofonapp.domain.player.MusicPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
-
 
 class ExoMusicPlayer(
     private val context: Context,
@@ -41,14 +36,12 @@ class ExoMusicPlayer(
     private val _isPlaying = MutableStateFlow(false)
     override val isPlaying: Flow<Boolean> = _isPlaying
 
-    private val _currentTrack = MutableStateFlow<TrackInfo?>(null)
-    override val currentTrack: Flow<TrackInfo?> = _currentTrack
+    private val _currentTrack = MutableStateFlow<Track?>(null)
+    override val currentTrack: Flow<Track?> = _currentTrack
 
     private val _playerError = MutableStateFlow<ErrorState>(ErrorState.None)
     override val playerError: StateFlow<ErrorState> = _playerError.asStateFlow()
 
-    private val _requireMoreTracks = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    override val requireMoreTracks: SharedFlow<Unit> = _requireMoreTracks.asSharedFlow()
 
     private var consecutiveErrorsCount = 0
     private val MAX_CONSECUTIVE_ERRORS = 3
@@ -83,7 +76,7 @@ class ExoMusicPlayer(
             // Синхронизируем текущее состояние сервиса с нашим UI
             controller?.let { ctrl ->
                 _isPlaying.value = ctrl.isPlaying
-                _currentTrack.value = ctrl.currentMediaItem.toTrackInfo()
+                _currentTrack.value = ctrl.currentMediaItem.toTrack()
             }
 
             setupListeners()
@@ -97,17 +90,10 @@ class ExoMusicPlayer(
             }
 
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
-                _currentTrack.value = item?.toTrackInfo()
+                _currentTrack.value = item?.toTrack()
 
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
                     consecutiveErrorsCount = 0
-                }
-
-                val currentIndex = controller?.currentMediaItemIndex ?: 0
-                val totalCount = controller?.mediaItemCount ?: 0
-
-                if (totalCount > 0 && totalCount - currentIndex <= 3) {
-                    _requireMoreTracks.tryEmit(Unit)
                 }
             }
 
@@ -187,6 +173,14 @@ class ExoMusicPlayer(
         _playerError.value = ErrorState.None
     }
 
+    override fun getPosition(): Long {
+        return controller?.currentPosition ?: 0L
+    }
+
+    override fun getDuration(): Long {
+        return controller?.duration?.coerceAtLeast(0L) ?: 0L
+    }
+
 
     override suspend fun setPlaylist(tracks: List<Track>) {
         val mediaItems = tracks.map {toMediaItem(it) }
@@ -194,22 +188,6 @@ class ExoMusicPlayer(
             stop()
             clearMediaItems()
             addMediaItems(mediaItems)
-            prepare()
-            play()
-        }
-    }
-
-    override suspend fun appendTracks(tracks: List<Track>) {
-        val mediaItems = tracks.map { toMediaItem(it) }
-        controller?.addMediaItems(mediaItems)
-    }
-
-    override suspend fun playTrack(track: Track) {
-        val mediaItem = toMediaItem(track)
-        controller?.apply {
-            stop()
-            clearMediaItems()
-            setMediaItem(mediaItem)
             prepare()
             play()
         }
@@ -223,17 +201,23 @@ class ExoMusicPlayer(
             .build()
 
         return MediaItem.Builder()
+            .setMediaId(item.id.toString())
             .setUri(item.uri)
             .setMediaMetadata(metadata)
             .build()
     }
 
-    private fun MediaItem?.toTrackInfo(): TrackInfo? {
+    private fun MediaItem?.toTrack(): Track? {
         if (this == null) return null
         val metadata = this.mediaMetadata
-        return TrackInfo(
-            title = metadata.title?.toString() ?: "",
-            artist = metadata.artist?.toString() ?: ""
+
+        return Track(
+            id = this.mediaId.toLongOrNull() ?: 0L,
+            title = metadata.title?.toString() ?: "Unknown",
+            artist = metadata.artist?.toString() ?: "Unknown",
+            album = metadata.albumTitle?.toString(),
+            duration = 0, // Плеер сам знает duration через getDuration(), тут можно 0
+            uri = this.localConfiguration?.uri?.toString() ?: ""
         )
     }
 
