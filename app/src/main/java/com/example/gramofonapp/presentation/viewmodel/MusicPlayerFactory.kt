@@ -1,22 +1,20 @@
-package com.example.gramofonapp.player.ui
+package com.example.gramofonapp.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import com.example.gramofonapp.data.repository.AudioRepositoryFactory
-import com.example.gramofonapp.player.domain.MusicPlayer
-import com.example.gramofonapp.player.domain.PlaylistManager
+import com.example.gramofonapp.domain.repository.AudioRepository
+import com.example.gramofonapp.domain.player.MusicPlayer
 
 
 class MusicPlayerFactory(
     private val musicPlayer: MusicPlayer,
-    private val playlistManager: PlaylistManager,
-    private val audioRepositoryFactory: AudioRepositoryFactory,
+    private val audioRepository: AudioRepository,
 ) : ViewModelProvider.Factory {
 
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(MusicPlayerViewModel::class.java)) {
             @Suppress("UNCHECKED_CAST")
-            return MusicPlayerViewModel(musicPlayer, playlistManager, audioRepositoryFactory) as T
+            return MusicPlayerViewModel(musicPlayer, audioRepository) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
     }

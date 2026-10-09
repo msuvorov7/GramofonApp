@@ -1,4 +1,4 @@
-package com.example.gramofonapp.player.model
+package com.example.gramofonapp.domain.models
 
 data class Track(
     val id: Long,
@@ -7,9 +7,4 @@ data class Track(
     val album: String?,
     val duration: Int,
     val uri: String
-)
-
-data class TrackInfo(
-    val title: String,
-    val artist: String
 )
