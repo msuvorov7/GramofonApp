@@ -1,6 +1,5 @@
 package com.example.gramofonapp.presentation.components
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -15,36 +14,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.gramofonapp.utils.fetchAlbumArt
+import coil.compose.AsyncImage
 import com.example.gramofonapp.domain.models.Track
+import com.example.gramofonapp.utils.AudioCoverRequest
 
 @Composable
 fun TrackItem(track: Track, onClick: () -> Unit) {
     val context = LocalContext.current
-    var albumArt by remember { mutableStateOf<ImageBitmap?>(null) }
-
-    // Запускаем асинхронную загрузку при появлении элемента на экране
-    LaunchedEffect(track.uri) {
-        albumArt = fetchAlbumArt(context, track.uri)
-    }
 
     Row(
         modifier = Modifier
@@ -61,22 +49,15 @@ fun TrackItem(track: Track, onClick: () -> Unit) {
                 .background(Color.LightGray.copy(alpha = 0.3f)),
             contentAlignment = Alignment.Center
         ) {
-            if (albumArt != null) {
-                // Если картинка нашлась - рисуем её!
-                Image(
-                    bitmap = albumArt!!,
-                    contentDescription = "Album Art",
-                    contentScale = ContentScale.Crop, // Обрезаем под квадрат
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                // Если картинки нет - рисуем стандартную ноту
-                Icon(
-                    imageVector = Icons.Default.MusicNote,
-                    contentDescription = "No Art",
-                    tint = Color.Gray
-                )
-            }
+            AsyncImage(
+                model = AudioCoverRequest(track.uri), // Просто передаем строку URI! Coil сделает всё сам.
+                contentDescription = "Album Art",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                // Заглушка, если картинки нет или она грузится
+                error = rememberVectorPainter(Icons.Default.MusicNote),
+                fallback = rememberVectorPainter(Icons.Default.MusicNote)
+            )
         }
 
         Spacer(modifier = Modifier.width(16.dp))
