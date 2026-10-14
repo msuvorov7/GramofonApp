@@ -40,16 +40,21 @@ import com.example.gramofonapp.presentation.viewmodel.MusicPlayerViewModel
 import com.example.gramofonapp.presentation.components.MiniPlayer
 import com.example.gramofonapp.presentation.components.SmartMixBanner
 import com.example.gramofonapp.presentation.components.TrackItem
+import com.example.gramofonapp.presentation.viewmodel.PlayerUiState
+import org.koin.androidx.compose.koinViewModel
 
 
 @Composable
-fun MainScreen(viewModel: MusicPlayerViewModel) {
+fun MainScreen(viewModel: MusicPlayerViewModel = koinViewModel()) {
     val context = LocalContext.current
 
-    val songs by viewModel.filteredSongs.collectAsState()
-    val currentTrack by viewModel.currentTrack.collectAsState()
-    val isPlaying by viewModel.isPlaying.collectAsState()
-    val searchQuery by viewModel.searchQuery.collectAsState()
+    val uiState by viewModel.uiState.collectAsState()
+
+//    val songs by viewModel.filteredSongs.collectAsState()
+//    val currentTrack by viewModel.currentTrack.collectAsState()
+//    val isPlaying by viewModel.isPlaying.collectAsState()
+//    val searchQuery by viewModel.searchQuery.collectAsState()
+//    val isCurrentTrackLiked by viewModel.isCurrentTrackLiked.collectAsState()
 
     // Определяем нужное разрешение в зависимости от версии Android
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -87,21 +92,21 @@ fun MainScreen(viewModel: MusicPlayerViewModel) {
         }
     }
 
-    val isCurrentTrackLiked by viewModel.isCurrentTrackLiked.collectAsState()
-
     // И добавь вызов checkLikeStatus, чтобы при смене трека сердечко обновлялось:
-    LaunchedEffect(currentTrack) {
-        currentTrack?.let { viewModel.checkLikeStatus(it.id) }
+    LaunchedEffect(uiState.currentTrack) {
+        uiState.currentTrack?.let { viewModel.checkLikeStatus(it.id) }
     }
 
     // РАЗВЕТВЛЕНИЕ UI
     if (hasPermission) {
         // --- ПРАВА ЕСТЬ: Рисуем наш плеер ---
         MusicPlayerContent(
-            songs = songs,
-            currentTrack = currentTrack,
-            isPlaying = isPlaying,
-            searchQuery = searchQuery,
+//            songs = songs,
+//            currentTrack = currentTrack,
+//            isPlaying = isPlaying,
+//            searchQuery = searchQuery,
+//            isCurrentTrackLiked = isCurrentTrackLiked,
+            uiState = uiState,
             onSearchQueryChange = { viewModel.updateSearchQuery(it) },
             onTrackClick = { viewModel.createSongPlaylist(it) },
             onTogglePlayback = { viewModel.togglePlayback() },
@@ -111,7 +116,6 @@ fun MainScreen(viewModel: MusicPlayerViewModel) {
             getPosition = { viewModel.getPosition() },
             getDuration = { viewModel.getDuration() },
             onSeek = { viewModel.seekTo(it) },
-            isCurrentTrackLiked = isCurrentTrackLiked,
             onLikeToggle = { viewModel.toggleLike(it) }
         )
     } else {
@@ -125,10 +129,12 @@ fun MainScreen(viewModel: MusicPlayerViewModel) {
 
 @Composable
 fun MusicPlayerContent(
-    songs: List<Track>,
-    currentTrack: Track?,
-    isPlaying: Boolean,
-    searchQuery: String,
+//    songs: List<Track>,
+//    currentTrack: Track?,
+//    isPlaying: Boolean,
+//    searchQuery: String,
+//    isCurrentTrackLiked: Boolean,
+    uiState: PlayerUiState,
     onSearchQueryChange: (String) -> Unit,
     onTrackClick: (Track) -> Unit,
     onTogglePlayback: () -> Unit,
@@ -138,10 +144,9 @@ fun MusicPlayerContent(
     getPosition: () -> Long,
     getDuration: () -> Long,
     onSeek: (Long) -> Unit,
-    isCurrentTrackLiked: Boolean,
     onLikeToggle: (Long) -> Unit,
 
-) {
+    ) {
     var showFullScreenPlayer by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
 
@@ -157,8 +162,8 @@ fun MusicPlayerContent(
             modifier = Modifier.fillMaxSize(),
             bottomBar = {
                 MiniPlayer(
-                    track = currentTrack,
-                    isPlaying = isPlaying,
+                    track = uiState.currentTrack,
+                    isPlaying = uiState.isPlaying,
                     onTogglePlayback = { onTogglePlayback() },
                     onPlayerClick = {
                         focusManager.clearFocus()
@@ -171,7 +176,7 @@ fun MusicPlayerContent(
                 modifier = Modifier.fillMaxSize().padding(innerPadding)
             ) {
                 OutlinedTextField(
-                    value = searchQuery,
+                    value = uiState.searchQuery,
                     onValueChange = { onSearchQueryChange(it) },
                     label = { Text("dark synthwave с женским вокалом...") },
                     modifier = Modifier.padding(16.dp).fillMaxWidth(),
@@ -192,7 +197,7 @@ fun MusicPlayerContent(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(bottom = 16.dp)
                 ) {
-                    items(songs) { song ->
+                    items(uiState.songs) { song ->
                         TrackItem(track = song, onClick = {
                             focusManager.clearFocus()
                             onTrackClick(song)
@@ -203,14 +208,14 @@ fun MusicPlayerContent(
         }
 
         AnimatedVisibility(
-            visible = showFullScreenPlayer && currentTrack != null,
+            visible = showFullScreenPlayer && uiState.currentTrack != null,
             enter = slideInVertically(initialOffsetY = { it }),
             exit = slideOutVertically(targetOffsetY = { it })
         ) {
-            currentTrack?.let { track ->
+            uiState.currentTrack?.let { track ->
                 FullScreenPlayer(
                     track = track,
-                    isPlaying = isPlaying,
+                    isPlaying = uiState.isPlaying,
                     onClose = { showFullScreenPlayer = false },
                     onTogglePlayback = onTogglePlayback,
                     onNext = onNext,
@@ -218,7 +223,7 @@ fun MusicPlayerContent(
                     getPosition = getPosition,
                     getDuration = getDuration,
                     onSeek = onSeek,
-                    isCurrentTrackLiked = isCurrentTrackLiked,
+                    isCurrentTrackLiked = uiState.isCurrentTrackLiked,
                     onLikeToggle = onLikeToggle,
                 )
             }
