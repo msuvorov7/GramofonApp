@@ -5,21 +5,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.gramofonapp.data.db.PlayerDao
 import com.example.gramofonapp.data.db.TrackStateEntity
-import com.example.gramofonapp.domain.repository.AudioRepository
-import com.example.gramofonapp.domain.player.MusicPlayer
 import com.example.gramofonapp.domain.models.ErrorState
 import com.example.gramofonapp.domain.models.Track
+import com.example.gramofonapp.domain.player.MusicPlayer
+import com.example.gramofonapp.domain.repository.AudioRepository
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 
 class MusicPlayerViewModel(
@@ -30,10 +28,42 @@ class MusicPlayerViewModel(
 
     private val _songs = MutableStateFlow<List<Track>>(emptyList())
     private val _searchQuery = MutableStateFlow("")
-    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
-
     private val _isCurrentTrackLiked = MutableStateFlow(false)
-    val isCurrentTrackLiked: StateFlow<Boolean> = _isCurrentTrackLiked.asStateFlow()
+    private val _artists = MutableStateFlow<List<String>>(emptyList())
+    private val _errorState = MutableStateFlow<ErrorState>(ErrorState.None)
+
+    private val filteredSongs = combine(_songs, _searchQuery) { songList, query ->
+        if (query.isBlank()) {
+            songList
+        } else {
+            songList.filter {
+                it.title.contains(query, ignoreCase = true) || it.artist.contains(query, ignoreCase = true)
+            }
+        }
+    }
+
+    val uiState: StateFlow<PlayerUiState> = combine(
+        filteredSongs,
+        _searchQuery,
+        musicPlayer.currentTrack,
+        musicPlayer.isPlaying,
+        _isCurrentTrackLiked,
+        _errorState
+    ) { flows ->
+        @Suppress("UNCHECKED_CAST")
+        PlayerUiState(
+            songs = flows[0] as List<Track>,
+            searchQuery = flows[1] as String,
+            currentTrack = flows[2] as Track?,
+            isPlaying = flows[3] as Boolean,
+            isCurrentTrackLiked = flows[4] as Boolean,
+            errorState = flows[5] as ErrorState
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = PlayerUiState() // Дефолтное состояние при старте
+    )
 
     // Проверяем статус при переключении трека
     fun checkLikeStatus(trackId: Long) {
@@ -59,24 +89,6 @@ class MusicPlayerViewModel(
             _isCurrentTrackLiked.value = newStatus
         }
     }
-
-    val filteredSongs: StateFlow<List<Track>> = combine(_songs, _searchQuery) { songList, query ->
-        if (query.isBlank()) {
-            songList
-        } else {
-            songList.filter {
-                it.title.contains(query, ignoreCase = true) ||
-                        it.artist.contains(query, ignoreCase = true)
-            }
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-
-    private val _artists = MutableStateFlow<List<String>>(emptyList())
-    val artists: StateFlow<List<String>> = _artists.asStateFlow()
-
-    private val _errorState = MutableStateFlow<ErrorState>(ErrorState.None)
-    val errorState: StateFlow<ErrorState> = _errorState.asStateFlow()
 
     // Глобальный перехватчик ошибок корутин
     private val exceptionHandler = CoroutineExceptionHandler { _, exception ->
@@ -121,22 +133,9 @@ class MusicPlayerViewModel(
         return songs.map { it.artist.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
     }
 
-    // Экспонируем состояния
-    val isPlaying: StateFlow<Boolean> = musicPlayer.isPlaying.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5000),
-        false
-    )
-
-    val currentTrack: StateFlow<Track?> = musicPlayer.currentTrack.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5000),
-        null
-    )
-
     fun createSongPlaylist(track: Track) {
         viewModelScope.launch(exceptionHandler) {
-            val currentList = filteredSongs.value
+            val currentList = uiState.value.songs
             val startIndex = currentList.indexOf(track).takeIf { it >= 0 } ?: 0
             // Берем трек и всё, что под ним в списке, чтобы кнопка Next работала логично
             val queue = currentList.subList(startIndex, currentList.size)
@@ -153,7 +152,7 @@ class MusicPlayerViewModel(
 
     fun togglePlayback() {
         viewModelScope.launch(exceptionHandler) {
-            if (currentTrack.value != null) {
+            if (uiState.value.currentTrack != null) {
                 if (musicPlayer.isPlaying.first()) musicPlayer.pause() else musicPlayer.play()
             }
         }
@@ -170,10 +169,4 @@ class MusicPlayerViewModel(
     }
     fun getPosition(): Long = musicPlayer.getPosition()
     fun getDuration(): Long = musicPlayer.getDuration()
-
-
-    override fun onCleared() {
-        super.onCleared()
-        musicPlayer.release()
-    }
 }
