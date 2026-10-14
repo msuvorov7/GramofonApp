@@ -1,6 +1,5 @@
 package com.example.gramofonapp.presentation.screens
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,14 +38,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.gramofonapp.utils.formatTime
+import coil.compose.AsyncImage
 import com.example.gramofonapp.domain.models.Track
-import com.example.gramofonapp.utils.fetchAlbumArt
+import com.example.gramofonapp.utils.AudioCoverRequest
+import com.example.gramofonapp.utils.formatTime
+
 
 @Composable
 fun FullScreenPlayer(
@@ -67,12 +68,6 @@ fun FullScreenPlayer(
     var currentPosition by remember { mutableStateOf(0L) }
     var trackDuration by remember { mutableStateOf(0L) }
     var isDragging by remember { mutableStateOf(false) } // Чтобы ползунок не дергался, когда мы его тащим
-    var albumArt by remember { mutableStateOf<ImageBitmap?>(null) }
-
-    // Асинхронно грузим картинку при смене трека
-    LaunchedEffect(track.uri) {
-        albumArt = fetchAlbumArt(context, track.uri)
-    }
 
     // Опрашиваем плеер раз в секунду
     LaunchedEffect(isPlaying, track) {
@@ -120,21 +115,15 @@ fun FullScreenPlayer(
                     .background(Color.LightGray.copy(alpha = 0.2f)),
                 contentAlignment = Alignment.Center
             ) {
-                if (albumArt != null) {
-                    Image(
-                        bitmap = albumArt!!,
-                        contentDescription = "Album Cover",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.MusicNote,
-                        contentDescription = "No Cover",
-                        modifier = Modifier.size(120.dp),
-                        tint = Color.Gray
-                    )
-                }
+                AsyncImage(
+                    model = AudioCoverRequest(track.uri),
+                    contentDescription = "Album Art",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    // Заглушка, если картинки нет или она грузится
+                    error = rememberVectorPainter(Icons.Default.MusicNote),
+                    fallback = rememberVectorPainter(Icons.Default.MusicNote)
+                )
             }
 
             Spacer(modifier = Modifier.height(32.dp))

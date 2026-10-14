@@ -87,6 +87,11 @@ dependencies {
 
     implementation("androidx.compose.material:material-icons-extended:1.6.0")
 
+    // Coil для загрузки картинок
+    implementation("io.coil-kt:coil:2.6.0")         // Базовый движок (для ImageLoader и Fetcher)
+    implementation("io.coil-kt:coil-compose:2.6.0") // Интеграция с Compose (для AsyncImage)
+
+
     val roomVersion = "2.6.1"
     implementation("androidx.room:room-runtime:$roomVersion")
     implementation("androidx.room:room-ktx:$roomVersion")
