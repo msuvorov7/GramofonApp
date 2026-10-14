@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModelProvider
+import com.example.gramofonapp.data.db.PlayerDatabase
 import com.example.gramofonapp.data.repository.LocalAudioRepository
 import com.example.gramofonapp.data.media.ExoMusicPlayer
 import com.example.gramofonapp.presentation.viewmodel.MusicPlayerFactory
@@ -24,11 +25,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        val db = PlayerDatabase.getDatabase(applicationContext)
+        val playerDao = db.playerDao()
         playerViewModel = ViewModelProvider(
             this,
             MusicPlayerFactory(
                 ExoMusicPlayer(application),
                 LocalAudioRepository(contentResolver),
+                playerDao,
             )
         )[MusicPlayerViewModel::class.java]
 

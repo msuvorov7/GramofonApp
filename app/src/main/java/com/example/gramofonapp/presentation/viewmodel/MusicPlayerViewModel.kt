@@ -3,6 +3,8 @@ package com.example.gramofonapp.presentation.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.gramofonapp.data.db.PlayerDao
+import com.example.gramofonapp.data.db.TrackStateEntity
 import com.example.gramofonapp.domain.repository.AudioRepository
 import com.example.gramofonapp.domain.player.MusicPlayer
 import com.example.gramofonapp.domain.models.ErrorState
@@ -16,16 +18,47 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 
 class MusicPlayerViewModel(
     private val musicPlayer: MusicPlayer,
     private val audioRepository: AudioRepository,
+    private val playerDao: PlayerDao,
 ) : ViewModel() {
 
     private val _songs = MutableStateFlow<List<Track>>(emptyList())
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _isCurrentTrackLiked = MutableStateFlow(false)
+    val isCurrentTrackLiked: StateFlow<Boolean> = _isCurrentTrackLiked.asStateFlow()
+
+    // Проверяем статус при переключении трека
+    fun checkLikeStatus(trackId: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val state = playerDao.getTrackState(trackId)
+            _isCurrentTrackLiked.value = state?.isLiked == true
+        }
+    }
+
+    fun toggleLike(trackId: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val currentState = playerDao.getTrackState(trackId)
+            val newStatus = !(currentState?.isLiked ?: false)
+
+            // Сохраняем в базу (upsert обновит или создаст новую запись)
+            playerDao.upsertTrackState(
+                TrackStateEntity(
+                    trackId = trackId,
+                    isLiked = newStatus,
+                    playCount = currentState?.playCount ?: 0
+                )
+            )
+            _isCurrentTrackLiked.value = newStatus
+        }
+    }
 
     val filteredSongs: StateFlow<List<Track>> = combine(_songs, _searchQuery) { songList, query ->
         if (query.isBlank()) {

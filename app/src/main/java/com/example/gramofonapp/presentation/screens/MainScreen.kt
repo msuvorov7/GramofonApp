@@ -87,6 +87,13 @@ fun MainScreen(viewModel: MusicPlayerViewModel) {
         }
     }
 
+    val isCurrentTrackLiked by viewModel.isCurrentTrackLiked.collectAsState()
+
+    // И добавь вызов checkLikeStatus, чтобы при смене трека сердечко обновлялось:
+    LaunchedEffect(currentTrack) {
+        currentTrack?.let { viewModel.checkLikeStatus(it.id) }
+    }
+
     // РАЗВЕТВЛЕНИЕ UI
     if (hasPermission) {
         // --- ПРАВА ЕСТЬ: Рисуем наш плеер ---
@@ -103,7 +110,9 @@ fun MainScreen(viewModel: MusicPlayerViewModel) {
             onSmartMixClick = { viewModel.createRandomPlaylist() },
             getPosition = { viewModel.getPosition() },
             getDuration = { viewModel.getDuration() },
-            onSeek = { viewModel.seekTo(it) }
+            onSeek = { viewModel.seekTo(it) },
+            isCurrentTrackLiked = isCurrentTrackLiked,
+            onLikeToggle = { viewModel.toggleLike(it) }
         )
     } else {
         PermissionDeniedScreen(
@@ -128,7 +137,10 @@ fun MusicPlayerContent(
     onSmartMixClick: () -> Unit,
     getPosition: () -> Long,
     getDuration: () -> Long,
-    onSeek: (Long) -> Unit
+    onSeek: (Long) -> Unit,
+    isCurrentTrackLiked: Boolean,
+    onLikeToggle: (Long) -> Unit,
+
 ) {
     var showFullScreenPlayer by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -205,7 +217,9 @@ fun MusicPlayerContent(
                     onPrev = onPrev,
                     getPosition = getPosition,
                     getDuration = getDuration,
-                    onSeek = onSeek
+                    onSeek = onSeek,
+                    isCurrentTrackLiked = isCurrentTrackLiked,
+                    onLikeToggle = onLikeToggle,
                 )
             }
         }
