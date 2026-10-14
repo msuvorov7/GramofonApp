@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
@@ -56,7 +58,9 @@ fun FullScreenPlayer(
     onPrev: () -> Unit,
     getPosition: () -> Long,
     getDuration: () -> Long,
-    onSeek: (Long) -> Unit
+    onSeek: (Long) -> Unit,
+    isCurrentTrackLiked: Boolean,
+    onLikeToggle: (Long) -> Unit,
 ) {
     val context = LocalContext.current
     // Локальные состояния для ползунка
@@ -135,23 +139,40 @@ fun FullScreenPlayer(
 
             Spacer(modifier = Modifier.height(32.dp))
 
-            // Название и артист
-            Text(
-                text = track.title,
-                style = MaterialTheme.typography.headlineMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 24.dp)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = track.artist,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 24.dp)
-            )
+            // Блок с названием и лайком
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
+                verticalAlignment = Alignment.CenterVertically // Выравниваем по центру
+            ) {
+                // Тексты (занимают всё доступное место слева)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = track.title,
+                        style = MaterialTheme.typography.headlineMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = track.artist,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                // Кнопка Лайка (прижата вправо)
+                IconButton(onClick = { onLikeToggle(track.id) }) {
+                    Icon(
+                        imageVector = if (isCurrentTrackLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                        contentDescription = "Like",
+                        tint = if (isCurrentTrackLiked) Color.Red else MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.weight(1f)) // Выталкиваем кнопки вниз
 
