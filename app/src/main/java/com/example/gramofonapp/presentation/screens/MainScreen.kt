@@ -50,12 +50,6 @@ fun MainScreen(viewModel: MusicPlayerViewModel = koinViewModel()) {
 
     val uiState by viewModel.uiState.collectAsState()
 
-//    val songs by viewModel.filteredSongs.collectAsState()
-//    val currentTrack by viewModel.currentTrack.collectAsState()
-//    val isPlaying by viewModel.isPlaying.collectAsState()
-//    val searchQuery by viewModel.searchQuery.collectAsState()
-//    val isCurrentTrackLiked by viewModel.isCurrentTrackLiked.collectAsState()
-
     // Определяем нужное разрешение в зависимости от версии Android
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_AUDIO
@@ -101,11 +95,6 @@ fun MainScreen(viewModel: MusicPlayerViewModel = koinViewModel()) {
     if (hasPermission) {
         // --- ПРАВА ЕСТЬ: Рисуем наш плеер ---
         MusicPlayerContent(
-//            songs = songs,
-//            currentTrack = currentTrack,
-//            isPlaying = isPlaying,
-//            searchQuery = searchQuery,
-//            isCurrentTrackLiked = isCurrentTrackLiked,
             uiState = uiState,
             onSearchQueryChange = { viewModel.updateSearchQuery(it) },
             onTrackClick = { viewModel.createSongPlaylist(it) },
@@ -129,11 +118,6 @@ fun MainScreen(viewModel: MusicPlayerViewModel = koinViewModel()) {
 
 @Composable
 fun MusicPlayerContent(
-//    songs: List<Track>,
-//    currentTrack: Track?,
-//    isPlaying: Boolean,
-//    searchQuery: String,
-//    isCurrentTrackLiked: Boolean,
     uiState: PlayerUiState,
     onSearchQueryChange: (String) -> Unit,
     onTrackClick: (Track) -> Unit,
