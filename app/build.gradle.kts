@@ -92,5 +92,9 @@ dependencies {
     implementation("androidx.room:room-ktx:$roomVersion")
     ksp("androidx.room:room-compiler:$roomVersion")
 
+    implementation("io.insert-koin:koin-androidx-compose:3.5.3")
+
+
+
 
 }
