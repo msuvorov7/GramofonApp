@@ -2,6 +2,7 @@ package com.example.gramofonapp.di
 
 import com.example.gramofonapp.data.db.PlayerDatabase
 import com.example.gramofonapp.data.media.ExoMusicPlayer
+import com.example.gramofonapp.data.media.TelemetryManager
 import com.example.gramofonapp.data.repository.LocalAudioRepository
 import com.example.gramofonapp.domain.player.MusicPlayer
 import com.example.gramofonapp.domain.repository.AudioRepository
@@ -15,10 +16,14 @@ val appModule = module {
     single { PlayerDatabase.getDatabase(androidContext()) }
     single { get<PlayerDatabase>().playerDao() }
 
-    // Плеер и Репозиторий
-    // get() заставляет Koin самому найти нужную зависимость
-    single<MusicPlayer> { ExoMusicPlayer(androidContext()) }
+    // Репозиторий
     single<AudioRepository> { LocalAudioRepository(androidContext().contentResolver) }
+
+    // Добавляем менеджер
+    // get() заставляет Koin самому найти нужную зависимость
+    single { TelemetryManager(get()) }
+    // Плеер
+    single<MusicPlayer> { ExoMusicPlayer(androidContext(), get()) }
 
     // ViewModel
     viewModel { MusicPlayerViewModel(get(), get(), get()) }

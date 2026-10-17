@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
@@ -30,6 +31,7 @@ import kotlinx.coroutines.launch
 
 class ExoMusicPlayer(
     private val context: Context,
+    private val telemetryManager: TelemetryManager,
 ) : MusicPlayer {
 
     private var controller: MediaController? = null
@@ -87,10 +89,13 @@ class ExoMusicPlayer(
         controller?.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _isPlaying.value = isPlaying
+                telemetryManager.onPlaybackStateChanged(isPlaying)
             }
 
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
-                _currentTrack.value = item?.toTrack()
+                val newTrack = item?.toTrack()
+                _currentTrack.value = newTrack
+                telemetryManager.onTrackChanged(newTrack)
 
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
                     consecutiveErrorsCount = 0
@@ -194,10 +199,15 @@ class ExoMusicPlayer(
     }
 
     private fun toMediaItem(item: Track): MediaItem {
+        val extras = Bundle().apply {
+            putInt("track_duration", item.duration)
+        }
+
         val metadata = MediaMetadata.Builder()
             .setTitle(item.title)
             .setArtist(item.artist)
             .setAlbumTitle(item.album)
+            .setExtras(extras)
             .build()
 
         return MediaItem.Builder()
@@ -216,7 +226,7 @@ class ExoMusicPlayer(
             title = metadata.title?.toString() ?: "Unknown",
             artist = metadata.artist?.toString() ?: "Unknown",
             album = metadata.albumTitle?.toString(),
-            duration = 0, // Плеер сам знает duration через getDuration(), тут можно 0
+            duration = metadata.extras?.getInt("track_duration") ?: 0,
             uri = this.localConfiguration?.uri?.toString() ?: ""
         )
     }
