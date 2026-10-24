@@ -47,7 +47,7 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun MainScreen(viewModel: MusicPlayerViewModel = koinViewModel()) {
     val context = LocalContext.current
-
+    var showDebugScreen by remember { mutableStateOf(false) }
     val uiState by viewModel.uiState.collectAsState()
 
     // Определяем нужное разрешение в зависимости от версии Android
@@ -105,12 +105,23 @@ fun MainScreen(viewModel: MusicPlayerViewModel = koinViewModel()) {
             getPosition = { viewModel.getPosition() },
             getDuration = { viewModel.getDuration() },
             onSeek = { viewModel.seekTo(it) },
-            onLikeToggle = { viewModel.toggleLike(it) }
+            onLikeToggle = { viewModel.toggleLike(it) },
+            onLibraryLongClick = { showDebugScreen = true }
         )
     } else {
         PermissionDeniedScreen(
             audioPermission = audioPermission,
             onLaunchPermissionRequest = { permissionLauncher.launch(audioPermission) }
+        )
+    }
+    AnimatedVisibility(
+        visible = showDebugScreen,
+        enter = slideInVertically(initialOffsetY = { it }),
+        exit = slideOutVertically(targetOffsetY = { it })
+    ) {
+        // Экран теперь автономный, передаем только кнопку "Закрыть"
+        DebugTelemetryScreen(
+            onClose = { showDebugScreen = false }
         )
     }
 }
@@ -129,7 +140,7 @@ fun MusicPlayerContent(
     getDuration: () -> Long,
     onSeek: (Long) -> Unit,
     onLikeToggle: (Long) -> Unit,
-
+    onLibraryLongClick: () -> Unit,
     ) {
     var showFullScreenPlayer by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
@@ -175,7 +186,15 @@ fun MusicPlayerContent(
                 Text(
                     text = "Локальная библиотека",
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onLongPress = {
+                                    onLibraryLongClick()
+                                }
+                            )
+                        }
                 )
                 LazyColumn(
                     modifier = Modifier.weight(1f),
