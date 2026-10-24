@@ -1,23 +1,61 @@
 package com.example.gramofonapp.data.db
 
+import androidx.paging.PagingSource
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.TypeConverter
+import androidx.room.TypeConverters
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 
-@Entity(tableName = "telemetry_events")
+@Serializable
+data class TelemetryPayload(
+    val playedRatioPct: Int? = null,
+    val durationSec: Long? = null,
+    val listenTimeSec: Long? = null
+)
+
+class PlayerTypeConverters {
+    @TypeConverter
+    fun fromPayload(payload: TelemetryPayload): String {
+        return Json.encodeToString(payload)
+    }
+
+    @TypeConverter
+    fun toPayload(jsonString: String): TelemetryPayload {
+        return try {
+            Json.decodeFromString(jsonString)
+        } catch (e: Exception) {
+            TelemetryPayload()
+        }
+    }
+}
+
+@Entity(
+    tableName = "telemetry_events",
+    indices = [
+        Index(value = ["item_id"]),
+        Index(value = ["timestamp"])
+    ]
+)
+
 data class TelemetryEventEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val timestamp: Long,
     @ColumnInfo(name = "event_type") val eventType: String,
-    val payload: String // JSON строка
+    @ColumnInfo(name = "item_id") val itemId: Long,
+    @ColumnInfo(name = "is_organic") val isOrganic: Boolean,
+    val payload: TelemetryPayload
 )
 
 @Entity(tableName = "track_states")
@@ -41,11 +79,21 @@ interface PlayerDao {
     @Insert
     fun insertEvent(event: TelemetryEventEntity): Long
 
+    // Очистка по времени (защита от старых логов)
     @Query("DELETE FROM telemetry_events WHERE timestamp < :oldestTimestamp")
     fun deleteOldEvents(oldestTimestamp: Long): Int
 
-    @Query("SELECT * FROM telemetry_events ORDER BY timestamp ASC")
-    fun getAllEvents(): List<TelemetryEventEntity>
+    // Очистка по количеству (защита от спама)
+    @Query("""
+        DELETE FROM telemetry_events 
+        WHERE id NOT IN (
+            SELECT id FROM telemetry_events ORDER BY timestamp DESC LIMIT :keepCount
+        )
+    """)
+    fun deleteExcessEvents(keepCount: Int = 10000): Int
+
+    @Query("SELECT * FROM telemetry_events ORDER BY timestamp DESC")
+    fun getPagedEvents(): PagingSource<Int, TelemetryEventEntity>
 
     // Состояния
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -61,9 +109,10 @@ interface PlayerDao {
 
 @Database(
     entities = [TelemetryEventEntity::class, TrackStateEntity::class, TrackEmbeddingEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
+@TypeConverters(PlayerTypeConverters::class)
 abstract class PlayerDatabase : RoomDatabase() {
     abstract fun playerDao(): PlayerDao
 
@@ -77,7 +126,7 @@ abstract class PlayerDatabase : RoomDatabase() {
                     context.applicationContext,
                     PlayerDatabase::class.java,
                     "player_ml_database"
-                ).build()
+                ).fallbackToDestructiveMigration().build()
                 INSTANCE = instance
                 instance
             }

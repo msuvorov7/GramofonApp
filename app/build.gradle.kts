@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 
@@ -99,7 +100,13 @@ dependencies {
 
     implementation("io.insert-koin:koin-androidx-compose:3.5.3")
 
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.0")
 
+    // Paging 3
+    val pagingVersion = "3.2.1"
+    implementation("androidx.room:room-paging:${roomVersion}")
+    implementation("androidx.paging:paging-runtime:${pagingVersion}")
+    implementation("androidx.paging:paging-compose:$pagingVersion")
 
 
 }

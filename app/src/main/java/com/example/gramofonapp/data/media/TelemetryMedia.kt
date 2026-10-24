@@ -3,11 +3,11 @@ package com.example.gramofonapp.data.media
 import android.util.Log
 import com.example.gramofonapp.data.db.PlayerDao
 import com.example.gramofonapp.data.db.TelemetryEventEntity
+import com.example.gramofonapp.data.db.TelemetryPayload
 import com.example.gramofonapp.domain.models.Track
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 class TelemetryManager(
     private val playerDao: PlayerDao
@@ -21,6 +21,26 @@ class TelemetryManager(
     private var lastStartTimeMs: Long = 0L
     private var accumulatedPlayTimeMs: Long = 0L
     private var isPlaying: Boolean = false
+
+    init {
+        // Фоновая очистка базы при каждом холодном старте приложения
+        scope.launch {
+            try {
+                // Оставляем только 1 000 самых свежих записей
+                val deletedCount = playerDao.deleteExcessEvents(keepCount = 1000)
+
+                // Опционально: можно добавить удаление по времени (старше 30 дней)
+                // val thirtyDaysAgo = (System.currentTimeMillis() / 1000) - (30 * 24 * 60 * 60)
+                // val deletedTime = playerDao.deleteOldEvents(thirtyDaysAgo)
+
+                if (deletedCount > 0) {
+                    Log.d("ML_TELEMETRY", "Database cleanup: removed $deletedCount old events.")
+                }
+            } catch (e: Exception) {
+                Log.e("ML_TELEMETRY", "Cleanup failed", e)
+            }
+        }
+    }
 
     // Вызывается, когда трек переключился
     fun onTrackChanged(newTrack: Track?, isOrganic: Boolean = true) {
@@ -65,15 +85,13 @@ class TelemetryManager(
         val ratioPct = ((accumulatedPlayTimeMs.toFloat() / durationMs) * 100).toInt()
 
         // Формируем JSON
-        val payload = JSONObject().apply {
-            put("item_id", track.id)
-            put("is_organic", if (isOrganicPlay) 1 else 0)
-            put("played_ratio_pct", ratioPct)
-            put("duration_sec", durationMs / 1000)
-            put("listen_time_sec", accumulatedPlayTimeMs / 1000)
-        }.toString()
+        val payloadObj = TelemetryPayload(
+            playedRatioPct = ratioPct,
+            durationSec = durationMs / 1000,
+            listenTimeSec = accumulatedPlayTimeMs / 1000
+        )
 
-        Log.d("ML_TELEMETRY", "Saved event: $payload")
+        Log.d("ML_TELEMETRY", "Saved event: $payloadObj")
 
         // Пишем в Room
         scope.launch {
@@ -81,7 +99,9 @@ class TelemetryManager(
                 TelemetryEventEntity(
                     timestamp = System.currentTimeMillis() / 1000,
                     eventType = "listen",
-                    payload = payload
+                    itemId = track.id,
+                    isOrganic = isOrganicPlay,
+                    payload = payloadObj
                 )
             )
         }

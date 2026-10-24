@@ -6,6 +6,7 @@ import com.example.gramofonapp.data.media.TelemetryManager
 import com.example.gramofonapp.data.repository.LocalAudioRepository
 import com.example.gramofonapp.domain.player.MusicPlayer
 import com.example.gramofonapp.domain.repository.AudioRepository
+import com.example.gramofonapp.presentation.viewmodel.DebugTelemetryViewModel
 import com.example.gramofonapp.presentation.viewmodel.MusicPlayerViewModel
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.viewmodel.dsl.viewModel
@@ -27,5 +28,6 @@ val appModule = module {
 
     // ViewModel
     viewModel { MusicPlayerViewModel(get(), get(), get()) }
+    viewModel { DebugTelemetryViewModel(get()) }
 }
 
