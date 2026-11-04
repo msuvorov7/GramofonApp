@@ -4,13 +4,16 @@ import android.util.Log
 import com.example.gramofonapp.data.db.PlayerDao
 import com.example.gramofonapp.data.db.TelemetryEventEntity
 import com.example.gramofonapp.data.db.TelemetryPayload
+import com.example.gramofonapp.data.db.UserProfileEntity
 import com.example.gramofonapp.domain.models.Track
+import com.example.gramofonapp.domain.player.SmartMixEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class TelemetryManager(
-    private val playerDao: PlayerDao
+    private val playerDao: PlayerDao,
+    private val smartMixEngine: SmartMixEngine
 ) {
     private val scope = CoroutineScope(Dispatchers.IO)
 
@@ -83,6 +86,27 @@ class TelemetryManager(
         // Считаем процент (может быть > 100%, если перематывали назад, как в датасете Яндекса)
         val durationMs = track.duration.toLong().takeIf { it > 0 } ?: 1L // Защита от деления на ноль
         val ratioPct = ((accumulatedPlayTimeMs.toFloat() / durationMs) * 100).toInt()
+
+        val reward = when {
+            ratioPct < 15 -> -1.0f  // Скипнул почти сразу -> Штраф! Отталкиваемся от этого звучания.
+            ratioPct > 80 -> 1.0f   // Дослушал до конца -> Награда! Притягиваемся к этому звучанию.
+            else -> 0.0f            // Послушал половину и переключил -> Нейтрально.
+        }
+
+        if (!isOrganicPlay) {
+            smartMixEngine.onFeedbackReceived(track.id, reward)
+
+            val updatedProfile = smartMixEngine.currentGlobalProfile
+            scope.launch {
+                playerDao.saveUserProfile(
+                    UserProfileEntity(
+                        id = 1,
+                        globalProfile = updatedProfile,
+                        lastUpdated = System.currentTimeMillis()
+                    )
+                )
+            }
+        }
 
         // Формируем JSON
         val payloadObj = TelemetryPayload(

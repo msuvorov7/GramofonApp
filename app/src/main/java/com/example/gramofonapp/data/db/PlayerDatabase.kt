@@ -39,6 +39,16 @@ class PlayerTypeConverters {
             TelemetryPayload()
         }
     }
+
+    @TypeConverter
+    fun fromFloatArray(array: FloatArray?): String? {
+        return array?.joinToString(",")
+    }
+
+    @TypeConverter
+    fun toFloatArray(data: String?): FloatArray? {
+        return data?.split(",")?.mapNotNull { it.toFloatOrNull() }?.toFloatArray()
+    }
 }
 
 @Entity(
@@ -69,8 +79,15 @@ data class TrackStateEntity(
 @Entity(tableName = "track_embeddings")
 data class TrackEmbeddingEntity(
     @PrimaryKey val trackId: Long,
-    val embedding: ByteArray, // Вектор в виде байтов
+    val embedding: FloatArray,
     @ColumnInfo(name = "model_version") val modelVersion: String
+)
+
+@Entity(tableName = "user_profile")
+data class UserProfileEntity(
+    @PrimaryKey val id: Int = 1, // Всегда 1, так как юзер один
+    @ColumnInfo(name = "global_profile") val globalProfile: FloatArray,
+    @ColumnInfo(name = "last_updated") val lastUpdated: Long
 )
 
 @Dao
@@ -104,12 +121,25 @@ interface PlayerDao {
 
     @Query("UPDATE track_states SET is_liked = :isLiked WHERE trackId = :trackId")
     fun updateLikeStatus(trackId: Long, isLiked: Boolean): Int
+
+    // Профиль пользователя
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun saveUserProfile(profile: UserProfileEntity)
+
+    @Query("SELECT * FROM user_profile WHERE id = 1")
+    fun getUserProfile(): UserProfileEntity?
+
 }
 
 
 @Database(
-    entities = [TelemetryEventEntity::class, TrackStateEntity::class, TrackEmbeddingEntity::class],
-    version = 2,
+    entities = [
+        TelemetryEventEntity::class,
+        TrackStateEntity::class,
+        TrackEmbeddingEntity::class,
+        UserProfileEntity::class
+    ],
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(PlayerTypeConverters::class)
