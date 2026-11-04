@@ -43,13 +43,30 @@ class ExoMusicPlayer(
 
     private val _playerError = MutableStateFlow<ErrorState>(ErrorState.None)
     override val playerError: StateFlow<ErrorState> = _playerError.asStateFlow()
-
+    private var trackStartTimeMs: Long = 0L
 
     private var consecutiveErrorsCount = 0
     private val MAX_CONSECUTIVE_ERRORS = 3
+    private var isCurrentQueueFromSmartMix = false
 
-    init {
-//        startServiceIfNeeded()
+    override fun connect() {
+        // Если пульт есть и он жив — ничего не делаем, всё отлично!
+        if (controller != null && controller!!.isConnected) {
+            return
+        }
+
+        // Если пульт есть, но он мертв (сессия была убита при свайпе)
+        if (controller != null && !controller!!.isConnected) {
+            Log.d("ExoMusicPlayer", "Controller is dead. Cleaning up...")
+            controller?.release()
+            controller = null
+
+            // Очищаем старые данные, чтобы UI спрятал Мини-плеер
+            _currentTrack.value = null
+            _isPlaying.value = false
+        }
+
+        // Создаем новый пульт
         connectToSessionAsync()
     }
 
@@ -174,6 +191,27 @@ class ExoMusicPlayer(
         controller?.seekTo(positionMs)
     }
 
+    override suspend fun appendTrack(track: Track) {
+        val mediaItem = toMediaItem(track)
+        controller?.addMediaItem(mediaItem)
+    }
+
+    override suspend fun replaceNextTrack(track: Track) {
+        controller?.let { ctrl ->
+            val currentIndex = ctrl.currentMediaItemIndex
+            val totalCount = ctrl.mediaItemCount
+
+            // Если в очереди есть треки после текущего - удаляем их
+            if (totalCount > currentIndex + 1) {
+                ctrl.removeMediaItems(currentIndex + 1, totalCount)
+            }
+
+            // Добавляем новый трек сразу за текущим
+            val mediaItem = toMediaItem(track)
+            ctrl.addMediaItem(mediaItem)
+        }
+    }
+
     override suspend fun clearError() {
         _playerError.value = ErrorState.None
     }
@@ -187,7 +225,8 @@ class ExoMusicPlayer(
     }
 
 
-    override suspend fun setPlaylist(tracks: List<Track>) {
+    override suspend fun setPlaylist(tracks: List<Track>, isSmartMix: Boolean) {
+        isCurrentQueueFromSmartMix = isSmartMix
         val mediaItems = tracks.map {toMediaItem(it) }
         controller?.apply {
             stop()
