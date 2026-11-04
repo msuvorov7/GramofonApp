@@ -92,16 +92,28 @@ class MediaPlaybackService : MediaSessionService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = mediaSession.player
-        if (!player.playWhenReady || player.mediaItemCount == 0) {
-            // Если музыка на паузе — останавливаем сервис полностью
+
+        if (player.playWhenReady) {
+            // МУЗЫКА ИГРАЕТ:
+            // Мы ничего не делаем! Android оставит сервис работать в фоне (Foreground Service),
+            // а виджет в шторке продолжит радовать пользователя.
+        } else {
+            // МУЗЫКА НА ПАУЗЕ:
+            // Пользователь смахнул приложение, и музыка не играет.
+            // Значит, мы ему больше не нужны. Убиваем сервис и прячем виджет.
+            player.stop()
+            mediaSession.release()
             stopSelf()
         }
-        // Если музыка играет — ничего не делаем, она продолжит играть в фоне
     }
 
     override fun onDestroy() {
-        mediaSession.release()
-        player.release()
+        try {
+            mediaSession.player.release()
+            mediaSession.release()
+        } catch (e: Exception) {
+            // Игнорируем, если сессия уже была закрыта в onTaskRemoved
+        }
         super.onDestroy()
     }
 }
