@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -36,10 +37,10 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.gramofonapp.domain.models.Track
-import com.example.gramofonapp.presentation.viewmodel.MusicPlayerViewModel
 import com.example.gramofonapp.presentation.components.MiniPlayer
 import com.example.gramofonapp.presentation.components.SmartMixBanner
 import com.example.gramofonapp.presentation.components.TrackItem
+import com.example.gramofonapp.presentation.viewmodel.MusicPlayerViewModel
 import com.example.gramofonapp.presentation.viewmodel.PlayerUiState
 import org.koin.androidx.compose.koinViewModel
 
@@ -101,7 +102,8 @@ fun MainScreen(viewModel: MusicPlayerViewModel = koinViewModel()) {
             onTogglePlayback = { viewModel.togglePlayback() },
             onNext = { viewModel.next() },
             onPrev = { viewModel.previous() },
-            onSmartMixClick = { viewModel.createRandomPlaylist() },
+//            onSmartMixClick = { viewModel.createRandomPlaylist() },
+            onSmartMixClick = { viewModel.startSmartMix() },
             getPosition = { viewModel.getPosition() },
             getDuration = { viewModel.getDuration() },
             onSeek = { viewModel.seekTo(it) },
@@ -156,15 +158,18 @@ fun MusicPlayerContent(
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             bottomBar = {
-                MiniPlayer(
-                    track = uiState.currentTrack,
-                    isPlaying = uiState.isPlaying,
-                    onTogglePlayback = { onTogglePlayback() },
-                    onPlayerClick = {
-                        focusManager.clearFocus()
-                        showFullScreenPlayer = true
-                    }
-                )
+                Box(modifier = Modifier.navigationBarsPadding()) {
+                    MiniPlayer(
+                        track = uiState.currentTrack,
+                        isPlaying = uiState.isPlaying,
+                        onTogglePlayback = { onTogglePlayback() },
+                        onPlayerClick = {
+                            focusManager.clearFocus()
+                            showFullScreenPlayer = true
+                        },
+                        onNextClick = { onNext() },
+                    )
+                }
             }
         ) { innerPadding ->
             Column(
