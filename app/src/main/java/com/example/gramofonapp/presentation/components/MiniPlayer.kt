@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -27,7 +29,8 @@ fun MiniPlayer(
     track: Track?,
     isPlaying: Boolean,
     onTogglePlayback: () -> Unit,
-    onPlayerClick: () -> Unit
+    onPlayerClick: () -> Unit,
+    onNextClick: () -> Unit,
 ) {
     // Если трека нет (еще ничего не включали), вообще не рисуем плеер
     if (track == null) return
@@ -36,8 +39,10 @@ fun MiniPlayer(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
             .height(64.dp) // Стандартная высота для bottom
             .clickable { onPlayerClick() },
+        shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant, // Слегка выделяющийся цвет
         shadowElevation = 8.dp
     ) {
@@ -63,13 +68,21 @@ fun MiniPlayer(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-
-            // Кнопка Play/Pause
-            IconButton(onClick = onTogglePlayback) {
-                Icon(
-                    imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                    contentDescription = if (isPlaying) "Pause" else "Play"
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Кнопка Play/Pause
+                IconButton(onClick = onTogglePlayback) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play"
+                    )
+                }
+                // Кнопка Next
+                IconButton(onClick = onNextClick) {
+                    Icon(
+                        imageVector = Icons.Default.SkipNext,
+                        contentDescription = "Next"
+                    )
+                }
             }
         }
     }
