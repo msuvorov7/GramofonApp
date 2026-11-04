@@ -44,6 +44,9 @@ android {
         viewBinding = true
         compose = true
     }
+    androidResources {
+        noCompress += "tflite"
+    }
 }
 
 dependencies {
@@ -107,6 +110,10 @@ dependencies {
     implementation("androidx.room:room-paging:${roomVersion}")
     implementation("androidx.paging:paging-runtime:${pagingVersion}")
     implementation("androidx.paging:paging-compose:$pagingVersion")
+
+    // TensorFlow Lite для запуска нашей ML-модели
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
+    implementation("org.tensorflow:tensorflow-lite-support:0.4.4")
 
 
 }
