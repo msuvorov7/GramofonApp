@@ -76,8 +76,8 @@ class SmartMixSessionImpl(
 
         // Стартовый трек: seed юзера или ближайший к якорю (точный, без монетки)
         val startTrack = seed
-            ?: candidates.nearest(agent.snapshot().preferenceVector, emptySet(), 1)
-                .firstOrNull()?.track
+            ?: candidates.nearest(agent.snapshot().preferenceVector, emptySet(), 10)
+                .randomOrNull()?.track
             ?: return false
 
         Log.d("SmartMixSession", "Session ACTIVE. Start track: ${startTrack.title}")
