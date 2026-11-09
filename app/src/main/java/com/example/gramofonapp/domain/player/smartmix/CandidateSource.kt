@@ -1,7 +1,10 @@
 package com.example.gramofonapp.domain.player.smartmix
 
+import android.os.Build
 import android.util.Log
-import com.example.gramofonapp.data.ml.AudioEncoder
+import androidx.annotation.RequiresApi
+import com.example.gramofonapp.data.media.PcmDecoder
+import com.example.gramofonapp.data.ml.EmbeddingModel
 import com.example.gramofonapp.domain.models.Track
 import com.example.gramofonapp.utils.VectorMath
 import kotlinx.coroutines.Dispatchers
@@ -10,10 +13,15 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import kotlin.random.Random
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.joinAll
 
 
 class DefaultCandidateSource(
-    private val audioEncoder: AudioEncoder,
+    private val embeddingModel: EmbeddingModel,
+    private val pcmDecoder: PcmDecoder,
     private val batchSize: Int = 25,        // бюджет инференса на батч
     private val maxScanSize: Int = 2000,
     private val random: Random = Random.Default,
@@ -22,6 +30,7 @@ class DefaultCandidateSource(
     private companion object {
         const val TAG = "CandidateSource"
         const val MODEL_DIM = 512
+        const val DECODERS = 4
     }
 
     /** Отпечаток источника: изменился файл или модель — вектор протух. */
@@ -48,10 +57,11 @@ class DefaultCandidateSource(
 
     override val isReady: Boolean get() = index.ready
 
+    @RequiresApi(Build.VERSION_CODES.Q)
     override suspend fun indexCollection(tracks: List<Track>) = withContext(Dispatchers.IO) {
         indexMutex.withLock {
             val snapshot = index
-            val currentModel = audioEncoder.modelVersion
+            val currentModel = embeddingModel.modelVersion
 
             val byId = tracks.associateBy { TrackId(it.id) }
             val desired = byId.mapValues { (_, t) ->
@@ -78,30 +88,63 @@ class DefaultCandidateSource(
 
             var encoded = 0
             var failed = 0
+
             for (chunk in stale.entries.chunked(batchSize)) {
-                val fresh = chunk.mapNotNull { (id, fp) ->
-                    val track = byId.getValue(id)
-                    val raw = try {
-                        audioEncoder.getEmbedding(track.uri)
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Encode failed: '${track.title}'", e)
-                        null
+                val fresh = mutableListOf<Encoded>()
+                val tBatchStart = System.currentTimeMillis()
+
+                coroutineScope {
+                    val pcmChannel = Channel<Pair<TrackId, FloatArray?>>(capacity = DECODERS)
+
+                    // ПОТРЕБИТЕЛЬ — строго один: Interpreter не потокобезопасен.
+                    val inferenceJob = launch(Dispatchers.Default) {
+                        for ((id, pcm) in pcmChannel) {
+                            if (pcm == null) { failed++; continue }
+                            val raw = try { embeddingModel.getEmbedding(pcm) }
+                            catch (e: Exception) { Log.w(TAG, "Encode failed: $id", e); null }
+                            if (raw == null || raw.size != MODEL_DIM) { failed++; continue }
+                            fresh += Encoded(id, byId.getValue(id), stale.getValue(id), VectorMath.normalize(raw))
+                        }
                     }
-                    if (raw == null || raw.size != MODEL_DIM) {
-                        failed++
-                        null
-                    } else Encoded(id, track, fp, VectorMath.normalize(raw))
+
+                    // ПРОИЗВОДИТЕЛИ — N независимых декодеров, round-robin по индексу.
+                    val decoderJobs = List(DECODERS) { worker ->
+                        launch(Dispatchers.IO) {
+                            chunk.forEachIndexed { i, (id, _) ->
+                                if (i % DECODERS != worker) return@forEachIndexed
+                                val track = byId.getValue(id)
+                                val pcm = try { pcmDecoder.extractAudioFeatures(track.uri) }
+                                catch (e: Exception) { Log.w(TAG, "Decode failed: '${track.title}'", e); null }
+                                pcmChannel.send(id to pcm)
+                            }
+                        }
+                    }
+
+                    // Декодеры закончились -> close() -> потребитель доразбирает буфер.
+                    decoderJobs.joinAll()
+                    pcmChannel.close()
+                    inferenceJob.join()
                 }
+
+                val tBatchEnd = System.currentTimeMillis()
+                val batchDuration = tBatchEnd - tBatchStart
+                val tracksPerSecond = if (batchDuration > 0) (chunk.size * 1000f / batchDuration) else 0f
+
+                Log.d(TAG, """
+                    Batch processed: ${chunk.size} tracks in ${batchDuration}ms.
+                    Throughput: ${String.format("%.2f", tracksPerSecond)} tracks/sec.
+                """.trimIndent())
+
                 if (fresh.isNotEmpty()) {
                     merged = merged.copy(
                         tracks = merged.tracks + fresh.associate { it.id to it.track },
                         vectors = merged.vectors + fresh.associate { it.id to it.vec },
                         fingerprints = merged.fingerprints + fresh.associate { it.id to it.fp },
                     )
-                    index = merged          // публикация после каждого батча: isReady поднимается рано
+                    index = merged
                     encoded += fresh.size
                 }
-                yield()                     // не монополизируем поток: плеер живёт параллельно
+                yield()
             }
 
             Log.d(TAG, "Index updated: +$encoded, -${removed.size}, failed=$failed, " +
