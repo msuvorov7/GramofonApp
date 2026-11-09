@@ -21,7 +21,9 @@ class MixQuery(
     suspend fun seed(track: Track): List<TrackDecision> {
         ownTail.clear()
         gateway.seed(track)
-        return ensureBuffered(exclude = emptySet())
+        // ФИКС: Передаем ID стартового трека в exclude,
+        // чтобы он не сгенерировался вторым в буфере!
+        return ensureBuffered(exclude = setOf(TrackId(track.id)))
     }
 
     suspend fun ensureBuffered(exclude: Set<TrackId>): List<TrackDecision> {
