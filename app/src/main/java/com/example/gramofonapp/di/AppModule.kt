@@ -2,7 +2,8 @@ package com.example.gramofonapp.di
 
 import com.example.gramofonapp.data.db.PlayerDatabase
 import com.example.gramofonapp.data.media.ExoPlayerAdapter
-import com.example.gramofonapp.data.ml.AudioEncoder
+import com.example.gramofonapp.data.media.PcmDecoder
+import com.example.gramofonapp.data.ml.EmbeddingModel
 import com.example.gramofonapp.data.repository.LocalAudioRepository
 import com.example.gramofonapp.data.telemetry.ProfileStore
 import com.example.gramofonapp.data.telemetry.RoomProfileStore
@@ -49,7 +50,8 @@ val appModule = module {
     single<DispatcherProvider> { DefaultDispatcherProvider() }
 
     // ---------- 3. ML-инфраструктура ----------
-    single { AudioEncoder(androidContext()) }   // TFLite-интерпретатор
+    single { PcmDecoder(androidContext()) }
+    single { EmbeddingModel(androidContext()) } // TFLite-интерпретатор
 
     // ---------- 4. Плеер: один адаптер, два интерфейса ----------
     single {
@@ -68,7 +70,7 @@ val appModule = module {
     // TODO(шаг 5): single<TelemetryReader> { RoomTelemetryReader(get()) }
 
     // ---------- 7. Smart Mix (ядро) ----------
-    single<CandidateSource> { DefaultCandidateSource(audioEncoder = get()) }
+    single<CandidateSource> { DefaultCandidateSource(get(), get()) }
     single<RewardPolicy> { DefaultRewardPolicy }          // stateless — можно шарить
     single { MixTuning() }                                // все ручки бандита в одном месте
     single { SmartMixSessionFactory(get(), get(), get(), get(), get(), get(), get()) }

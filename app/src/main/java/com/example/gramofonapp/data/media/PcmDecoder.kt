@@ -1,74 +1,15 @@
-package com.example.gramofonapp.data.ml
+package com.example.gramofonapp.data.media
 
 import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
-import android.os.Build
 import android.util.Log
-import androidx.annotation.RequiresApi
-import org.tensorflow.lite.Interpreter
-import java.io.FileInputStream
-import java.nio.MappedByteBuffer
-import java.nio.channels.FileChannel
 
-class AudioEncoder(private val context: Context) {
 
-    private var interpreter: Interpreter? = null
-    val modelVersion: String = "mobilenet_v3_distilled_v1"
-
-    init {
-        // Загружаем TFLite модель из assets прямо в память
-        val assetFileDescriptor = context.assets.openFd("student_model_e2e.tflite")
-        val fileInputStream = FileInputStream(assetFileDescriptor.fileDescriptor)
-        val fileChannel = fileInputStream.channel
-        val startOffset = assetFileDescriptor.startOffset
-        val declaredLength = assetFileDescriptor.declaredLength
-        val mappedByteBuffer: MappedByteBuffer = fileChannel.map(FileChannel.MapMode.READ_ONLY, startOffset, declaredLength)
-
-        // Инициализируем интерпретатор TFLite (можно добавить делегат NNAPI для ускорения)
-        val options = Interpreter.Options().apply {
-            numThreads = 4 // Используем 4 ядра CPU
-        }
-        interpreter = Interpreter(mappedByteBuffer, options)
-    }
-
-    // Главный метод: берет путь к mp3 и возвращает вектор 512
-    @RequiresApi(Build.VERSION_CODES.Q)
-    fun getEmbedding(audioFilePath: String): FloatArray? {
-        val totalStart = System.currentTimeMillis()
-
-        // 1. Вырезаем 10 секунд из файла (Получаем массив из 480 000 Float)
-        val extStart = System.currentTimeMillis()
-        val pcmData = extractAudioFeatures(audioFilePath) ?: return null
-        val extTime = System.currentTimeMillis() - extStart
-
-        // 2. Подготавливаем входной и выходной буферы
-        // TFLite ожидает массив массивов (Batch size = 1)
-        val infStart = System.currentTimeMillis()
-        val inputArray = arrayOf(pcmData)
-        val outputArray = arrayOf(FloatArray(512))
-
-        // 3. ИНФЕРЕНС!
-        try {
-            interpreter?.run(inputArray, outputArray)
-
-            val infTime = System.currentTimeMillis() - infStart
-            val totalTime = System.currentTimeMillis() - totalStart
-
-            // Выводим красивый лог
-            Log.d("ML_Profiler", "Track processed in ${totalTime}ms (Extract: ${extTime}ms, TFLite: ${infTime}ms)")
-
-            return outputArray[0]
-        } catch (e: Exception) {
-            e.printStackTrace()
-            return null
-        }
-    }
-
-    @RequiresApi(Build.VERSION_CODES.Q)
-    private fun extractAudioFeatures(uriString: String): FloatArray? {
+class PcmDecoder(private val context: Context) {
+    fun extractAudioFeatures(uriString: String): FloatArray? {
         val tInitStart = System.currentTimeMillis()
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
@@ -221,17 +162,17 @@ class AudioEncoder(private val context: Context) {
             }
             val tDecodeEnd = System.currentTimeMillis()
 
-//            Log.d("ML_Profiler_Ext", """
-//                Extract details:
-//                - Init (Extractor): ${tInitEnd - tInitStart} ms
-//                - Seek: ${tSeekEnd - tSeekStart} ms
-//                - Codec Init: ${tCodecInitEnd - tCodecInitStart} ms
-//                - Decode Loop: ${tDecodeEnd - tDecodeStart} ms (First buffer took: $firstBufferTimeMs ms)
-//                --- codec PROFILER ---
-//                - Wait IN: ${waitInTime / 1_000_000} ms
-//                - Wait OUT: ${waitOutTime / 1_000_000} ms (TryAgain: ${tryAgainOutCount})
-//                - Work (Kotlin): ${workTime / 1_000_000} ms
-//            """.trimIndent())
+            Log.d("ML_Profiler_Ext", """
+                Extract details:
+                - Init (Extractor): ${tInitEnd - tInitStart} ms
+                - Seek: ${tSeekEnd - tSeekStart} ms
+                - Codec Init: ${tCodecInitEnd - tCodecInitStart} ms
+                - Decode Loop: ${tDecodeEnd - tDecodeStart} ms (First buffer took: $firstBufferTimeMs ms)
+                --- codec PROFILER ---
+                - Wait IN: ${waitInTime / 1_000_000} ms
+                - Wait OUT: ${waitOutTime / 1_000_000} ms (TryAgain: ${tryAgainOutCount})
+                - Work (Kotlin): ${workTime / 1_000_000} ms
+            """.trimIndent())
 
             return resultBuffer
 
@@ -243,9 +184,5 @@ class AudioEncoder(private val context: Context) {
             codec?.release()
             extractor.release()
         }
-    }
-
-    fun close() {
-        interpreter?.close()
     }
 }
