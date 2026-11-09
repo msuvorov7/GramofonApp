@@ -113,8 +113,8 @@ class MusicPlayerViewModel(
                     _artists.value = tracks.map { it.artist.trim() }
                         .filter { it.isNotEmpty() }.distinct().sorted()
 
-                    // При каждом холодном старте приложения это будут новые 100 треков
-                    val randomSubsetForMix = tracks.shuffled().take(100)
+                    // При каждом холодном старте приложения это будут новые 50 треков
+                    val randomSubsetForMix = tracks.shuffled().take(50)
                     // фон: список показываем, не ждём кодирования
                     launch {
                         candidates.indexCollection(randomSubsetForMix)
@@ -192,7 +192,7 @@ class MusicPlayerViewModel(
     fun startRandomPlaylist(seed: Track? = null) {   // seed: если юзер тапнул трек и хочет «шафл отсюда»
         viewModelScope.launch {
             stopSmartMix()                            // явное действие → гасим сессию, как учили
-            val pool = _songs.value
+            val pool = uiState.value.songs
             if (pool.isEmpty()) return@launch
 
             val queue = pool.shuffled().toMutableList()
