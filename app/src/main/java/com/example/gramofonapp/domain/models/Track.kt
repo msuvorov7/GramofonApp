@@ -6,5 +6,7 @@ data class Track(
     val artist: String,
     val album: String?,
     val duration: Int,
-    val uri: String
+    val uri: String,
+    val lastModified: Long = 0L,
+    val size: Long = 0L,
 )
