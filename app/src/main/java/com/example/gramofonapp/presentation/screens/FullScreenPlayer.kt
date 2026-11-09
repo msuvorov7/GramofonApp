@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -22,6 +23,8 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.ThumbDown
+import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,32 +56,22 @@ import com.example.gramofonapp.utils.formatTime
 fun FullScreenPlayer(
     track: Track,
     isPlaying: Boolean,
+    isLiked: Boolean,
+    isDisliked: Boolean,
+    isSmartMixActive: Boolean,
+    positionMs: Long,
     onClose: () -> Unit,
     onTogglePlayback: () -> Unit,
     onNext: () -> Unit,
     onPrev: () -> Unit,
-    getPosition: () -> Long,
-    getDuration: () -> Long,
     onSeek: (Long) -> Unit,
-    isCurrentTrackLiked: Boolean,
     onLikeToggle: (Long) -> Unit,
+    onDislikeClick: () -> Unit
 ) {
-    val context = LocalContext.current
-    // Локальные состояния для ползунка
-    var currentPosition by remember { mutableStateOf(0L) }
-    var trackDuration by remember { mutableStateOf(0L) }
-    var isDragging by remember { mutableStateOf(false) } // Чтобы ползунок не дергался, когда мы его тащим
-
-    // Опрашиваем плеер раз в секунду
-    LaunchedEffect(isPlaying, track) {
-        trackDuration = getDuration()
-        while (isPlaying) {
-            if (!isDragging) {
-                currentPosition = getPosition()
-            }
-            kotlinx.coroutines.delay(1000L) // Ждем 1 секунду
-        }
-    }
+    var isDragging by remember { mutableStateOf(false) }
+    var sliderPosition by remember { mutableStateOf(0L) }
+    val currentDisplayPosition = if (isDragging) sliderPosition else positionMs
+    val durationMs = track.duration.toLong().takeIf { it > 0 } ?: 1L
 
     // Занимаем весь экран и ставим сплошной фон, чтобы перекрыть список
     Surface(
@@ -133,9 +126,10 @@ fun FullScreenPlayer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp),
-                verticalAlignment = Alignment.CenterVertically // Выравниваем по центру
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween // Разносим тексты и кнопки
             ) {
-                // Тексты (занимают всё доступное место слева)
+                // Тексты (Название и Артист)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.title,
@@ -152,14 +146,31 @@ fun FullScreenPlayer(
                     )
                 }
 
-                // Кнопка Лайка (прижата вправо)
-                IconButton(onClick = { onLikeToggle(track.id) }) {
-                    Icon(
-                        imageVector = if (isCurrentTrackLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = "Like",
-                        tint = if (isCurrentTrackLiked) Color.Red else MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(32.dp)
-                    )
+                // Блок с иконками
+                Row {
+                    // Кнопка "Не то" (Дизлайк)
+                    if (isSmartMixActive) {
+                        IconButton(onClick = onDislikeClick) {
+                            Icon(
+                                imageVector = if (isDisliked) Icons.Filled.ThumbDown else Icons.Outlined.ThumbDown,
+                                contentDescription = "Dislike",
+                                tint = if (isDisliked) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+
+                    // Кнопка Лайк
+                    IconButton(onClick = { onLikeToggle(track.id) }) {
+                        Icon(
+                            imageVector = if (isLiked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            contentDescription = "Like",
+                            tint = if (isLiked) Color.Red else MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
                 }
             }
 
@@ -168,22 +179,23 @@ fun FullScreenPlayer(
             // --- ПОЛЗУНОК ПРОГРЕССА ---
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
                 androidx.compose.material3.Slider(
-                    value = if (trackDuration > 0) currentPosition.toFloat() / trackDuration.toFloat() else 0f,
+                    // Считаем прогресс от 0.0 до 1.0
+                    value = (currentDisplayPosition.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f),
                     onValueChange = { sliderValue ->
-                        isDragging = true
-                        currentPosition = (sliderValue * trackDuration).toLong()
+                        sliderPosition = (sliderValue * durationMs).toLong()
                     },
                     onValueChangeFinished = {
-                        isDragging = false
-                        onSeek(currentPosition)
+                        onSeek(sliderPosition) // Отправляем команду перемотки
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 // Время (0:00 / 3:45)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(formatTime(currentPosition), style = MaterialTheme.typography.labelMedium)
-                    Text(formatTime(trackDuration), style = MaterialTheme.typography.labelMedium)
+                    // Показываем текущую позицию
+                    Text(formatTime(currentDisplayPosition), style = MaterialTheme.typography.labelMedium)
+                    // Показываем общую длительность
+                    Text(formatTime(durationMs), style = MaterialTheme.typography.labelMedium)
                 }
             }
 

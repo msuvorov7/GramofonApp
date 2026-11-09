@@ -13,6 +13,7 @@ import java.nio.channels.FileChannel
 class AudioEncoder(private val context: Context) {
 
     private var interpreter: Interpreter? = null
+    val modelVersion: String = "mobilenet_v3_distilled_v1"
 
     init {
         // Загружаем TFLite модель из assets прямо в память

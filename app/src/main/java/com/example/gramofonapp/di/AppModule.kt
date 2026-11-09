@@ -1,39 +1,89 @@
 package com.example.gramofonapp.di
 
 import com.example.gramofonapp.data.db.PlayerDatabase
-import com.example.gramofonapp.data.media.ExoMusicPlayer
-import com.example.gramofonapp.data.media.TelemetryManager
+import com.example.gramofonapp.data.media.ExoPlayerAdapter
 import com.example.gramofonapp.data.ml.AudioEncoder
 import com.example.gramofonapp.data.repository.LocalAudioRepository
-import com.example.gramofonapp.domain.player.MusicPlayer
-import com.example.gramofonapp.domain.player.SmartMixEngine
+import com.example.gramofonapp.data.telemetry.ProfileStore
+import com.example.gramofonapp.data.telemetry.RoomProfileStore
+import com.example.gramofonapp.data.telemetry.RoomTelemetrySink
+import com.example.gramofonapp.domain.player.smartmix.CandidateSource
+import com.example.gramofonapp.domain.player.smartmix.DefaultCandidateSource
+import com.example.gramofonapp.domain.player.smartmix.DefaultRewardPolicy
+import com.example.gramofonapp.domain.player.smartmix.MixQueueGateway
+import com.example.gramofonapp.domain.player.smartmix.MixTuning
+import com.example.gramofonapp.domain.player.smartmix.PlaybackControl
+import com.example.gramofonapp.domain.player.smartmix.RewardPolicy
+import com.example.gramofonapp.domain.player.smartmix.SmartMixSessionFactory
 import com.example.gramofonapp.domain.repository.AudioRepository
+import com.example.gramofonapp.domain.repository.RoomTrackStateRepository
+import com.example.gramofonapp.domain.repository.TrackStateRepository
+import com.example.gramofonapp.domain.telemetry.TelemetrySink
 import com.example.gramofonapp.presentation.viewmodel.DebugTelemetryViewModel
 import com.example.gramofonapp.presentation.viewmodel.MusicPlayerViewModel
+import com.example.gramofonapp.utils.DefaultDispatcherProvider
+import com.example.gramofonapp.utils.DispatcherProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.viewmodel.dsl.viewModel
+import org.koin.core.qualifier.named
 import org.koin.dsl.module
+import org.koin.dsl.onClose
+
+// Квалификатор для app-scope (переживает сессии, живёт пока приложение)
+val ApplicationScope = named("ApplicationScope")
+
 
 val appModule = module {
-    // База данных и DAO
+
+    // ---------- 1. База данных ----------
     single { PlayerDatabase.getDatabase(androidContext()) }
     single { get<PlayerDatabase>().playerDao() }
 
-    // Репозиторий
+    // ---------- 2. Корутины (общие) ----------
+    single(qualifier = ApplicationScope) {
+        CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    }
+    single<DispatcherProvider> { DefaultDispatcherProvider() }
+
+    // ---------- 3. ML-инфраструктура ----------
+    single { AudioEncoder(androidContext()) }   // TFLite-интерпретатор
+
+    // ---------- 4. Плеер: один адаптер, два интерфейса ----------
+    single {
+        ExoPlayerAdapter(androidContext())
+    }.onClose { it?.release() }
+    single<PlaybackControl> { get<ExoPlayerAdapter>() }
+    single<MixQueueGateway> { get<ExoPlayerAdapter>() }
+
+    // ---------- 5. Репозитории и сторы ----------
     single<AudioRepository> { LocalAudioRepository(androidContext().contentResolver) }
-    // RL agent
-    single { SmartMixEngine() }
-    // Audio Encoder
-    single { AudioEncoder(androidContext()) }
+    single<TrackStateRepository> { RoomTrackStateRepository(get()) }
+    single<ProfileStore> { RoomProfileStore(get()) }
 
-    // Добавляем менеджер
-    // get() заставляет Koin самому найти нужную зависимость
-    single { TelemetryManager(get(), get()) }
-    // Плеер
-    single<MusicPlayer> { ExoMusicPlayer(androidContext(), get()) }
+    // ---------- 6. Телеметрия ----------
+    single<TelemetrySink> { RoomTelemetrySink(get(), get(qualifier = ApplicationScope)) }
+    // TODO(шаг 5): single<TelemetryReader> { RoomTelemetryReader(get()) }
 
-    // ViewModel
-    viewModel { MusicPlayerViewModel(get(), get(), get(), get(), get()) }
+    // ---------- 7. Smart Mix (ядро) ----------
+    single<CandidateSource> { DefaultCandidateSource(audioEncoder = get()) }
+    single<RewardPolicy> { DefaultRewardPolicy }          // stateless — можно шарить
+    single { MixTuning() }                                // все ручки бандита в одном месте
+    single { SmartMixSessionFactory(get(), get(), get(), get(), get(), get(), get()) }
+    // ВАЖНО: SmartMixSession здесь НЕ регистрируется.
+    // Сессии создаёт фабрика: startSmartMix() → create().activate(seed)
+
+    // ---------- 8. ViewModels ----------
+    viewModel {
+        MusicPlayerViewModel(
+            playback = get(),
+            audioRepository = get(),
+            trackStateRepository = get(),
+            candidates = get(),
+            mixSessionFactory = get(),
+        )
+    }
     viewModel { DebugTelemetryViewModel(get()) }
 }
-

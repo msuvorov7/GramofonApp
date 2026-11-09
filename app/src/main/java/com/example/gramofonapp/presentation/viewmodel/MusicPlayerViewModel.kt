@@ -1,265 +1,220 @@
 package com.example.gramofonapp.presentation.viewmodel
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.gramofonapp.data.db.PlayerDao
-import com.example.gramofonapp.data.db.TrackStateEntity
-import com.example.gramofonapp.data.ml.AudioEncoder
 import com.example.gramofonapp.domain.models.ErrorState
 import com.example.gramofonapp.domain.models.Track
-import com.example.gramofonapp.domain.player.MusicPlayer
-import com.example.gramofonapp.domain.player.SmartMixEngine
+import com.example.gramofonapp.domain.player.smartmix.CandidateSource
+import com.example.gramofonapp.domain.player.smartmix.MixState
+import com.example.gramofonapp.domain.player.smartmix.PlaybackControl
+import com.example.gramofonapp.domain.player.smartmix.SmartMixSession
+import com.example.gramofonapp.domain.player.smartmix.SmartMixSessionFactory
+import com.example.gramofonapp.domain.player.smartmix.TrackId
 import com.example.gramofonapp.domain.repository.AudioRepository
-import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.Dispatchers
+import com.example.gramofonapp.domain.repository.TrackStateRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlin.math.sqrt
 
 
 class MusicPlayerViewModel(
-    private val musicPlayer: MusicPlayer,
+    private val playback: PlaybackControl,
     private val audioRepository: AudioRepository,
-    private val playerDao: PlayerDao,
-    private val smartMixEngine: SmartMixEngine,
-    private val audioEncoder: AudioEncoder,
+    private val trackStateRepository: TrackStateRepository,
+    private val candidates: CandidateSource,
+    private val mixSessionFactory: SmartMixSessionFactory,
 ) : ViewModel() {
 
     private val _songs = MutableStateFlow<List<Track>>(emptyList())
-    private val _searchQuery = MutableStateFlow("")
-    private val _isCurrentTrackLiked = MutableStateFlow(false)
     private val _artists = MutableStateFlow<List<String>>(emptyList())
-    private val _errorState = MutableStateFlow<ErrorState>(ErrorState.None)
+    private val _searchQuery = MutableStateFlow("")
+    private val _vmError = MutableStateFlow<ErrorState>(ErrorState.None)
+    private val _session = MutableStateFlow<SmartMixSession?>(null)
+    private val _dislikedTrackId = MutableStateFlow<TrackId?>(null)
 
-    private var isSmartMixActive = false
+    // ---------- потоки состояния: вложенный combine вместо UNCHECKED_CAST ----------
 
-    private val filteredSongs = combine(_songs, _searchQuery) { songList, query ->
-        if (query.isBlank()) {
-            songList
-        } else {
-            songList.filter {
-                it.title.contains(query, ignoreCase = true) || it.artist.contains(query, ignoreCase = true)
+    private data class CorePlayerState(val isPlaying: Boolean, val currentTrack: Track?, val positionMs: Long)
+    private val playerCore = combine(
+        playback.isPlaying, playback.currentTrack, playback.positionMs
+    ) { p, t, pos -> CorePlayerState(p, t, pos) }
+
+    private data class LibraryState(val songs: List<Track>, val query: String, val artists: List<String>)
+    private val libraryState = combine(_songs, _searchQuery, _artists) { songs, query, artists ->
+        LibraryState(
+            songs = if (query.isBlank()) songs
+            else songs.filter {
+                it.title.contains(query, ignoreCase = true) ||
+                        it.artist.contains(query, ignoreCase = true)
+            },
+            query = query,       // сырая строка — для поля ввода
+            artists = artists,
+        )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val likedState: Flow<Boolean> = playerCore
+        .map { it.currentTrack?.id }
+        .distinctUntilChanged()
+        .flatMapLatest { id ->
+            if (id == null) flowOf(false) else trackStateRepository.observeLiked(TrackId(id))
+        }   // checkLikeStatus умер: сердечко обновляется само
+
+    private val dislikedState: Flow<Boolean> = combine(
+        _dislikedTrackId,
+        playerCore.map { it.currentTrack?.id }.distinctUntilChanged(),
+    ) { disliked, current -> disliked != null && disliked == TrackId(current?: -1) }
+
+    private data class FeedbackState(val isLiked: Boolean, val isDisliked: Boolean)
+    private val feedbackState = combine(likedState, dislikedState) { l, d -> FeedbackState(l, d) }
+
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val mixState: Flow<MixUiState> = _session
+        .flatMapLatest { it?.state ?: flowOf(MixState.Idle) }
+        .map { state ->
+            when (state) {
+                is MixState.Active -> MixUiState.Active(state.sessionId, state.upcoming, state.lastRationale)
+                MixState.Idle -> MixUiState.Off
             }
         }
+
+    private val effectiveError = combine(playback.playerError, _vmError) { player, vm ->
+        if (vm != ErrorState.None) vm else player   // ошибки VM (загрузка/активация) приоритетнее
     }
 
     val uiState: StateFlow<PlayerUiState> = combine(
-        filteredSongs,
-        _searchQuery,
-        musicPlayer.currentTrack,
-        musicPlayer.isPlaying,
-        _isCurrentTrackLiked,
-        _errorState
-    ) { flows ->
-        @Suppress("UNCHECKED_CAST")
+        playerCore, libraryState, feedbackState, mixState, effectiveError
+    ) { core, lib, fb, mix, error ->
         PlayerUiState(
-            songs = flows[0] as List<Track>,
-            searchQuery = flows[1] as String,
-            currentTrack = flows[2] as Track?,
-            isPlaying = flows[3] as Boolean,
-            isCurrentTrackLiked = flows[4] as Boolean,
-            errorState = flows[5] as ErrorState
+            songs = lib.songs, searchQuery = lib.query, artists = lib.artists,
+            currentTrack = core.currentTrack, isPlaying = core.isPlaying,
+            positionMs = core.positionMs, isCurrentTrackLiked = fb.isLiked, isCurrentTrackDisliked = fb.isDisliked,
+            errorState = error, mix = mix,
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000),
-        initialValue = PlayerUiState() // Дефолтное состояние при старте
-    )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlayerUiState())
 
-    // Проверяем статус при переключении трека
-    fun checkLikeStatus(trackId: Long) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val state = playerDao.getTrackState(trackId)
-            _isCurrentTrackLiked.value = state?.isLiked == true
-        }
-    }
-
-    fun toggleLike(trackId: Long) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val currentState = playerDao.getTrackState(trackId)
-            val newStatus = !(currentState?.isLiked ?: false)
-
-            // Сохраняем в базу (upsert обновит или создаст новую запись)
-            playerDao.upsertTrackState(
-                TrackStateEntity(
-                    trackId = trackId,
-                    isLiked = newStatus,
-                    playCount = currentState?.playCount ?: 0
-                )
-            )
-            _isCurrentTrackLiked.value = newStatus
-        }
-    }
-
-    // Глобальный перехватчик ошибок корутин
-    private val exceptionHandler = CoroutineExceptionHandler { _, exception ->
-        Log.e("MusicPlayerViewModel", "Unhandled exception", exception)
-        _errorState.value = ErrorState.GenericError(exception.message ?: "Неизвестная ошибка")
-    }
-
-    init {
-        setupPlayerErrorListener()
-        musicPlayer.connect()
-
-        viewModelScope.launch {
-            musicPlayer.currentTrack.collect { track ->
-                if (track != null && isSmartMixActive) {
-                    // Как только трек переключился, просим Агента сгенерировать ЕЩЕ ОДИН трек
-                    // на основе обновленного вектора и закидываем его в конец ExoPlayer
-                    val nextId = smartMixEngine.getNextTrackId()
-                    _songs.value.find { it.id == nextId }?.let { nextTrack ->
-                        musicPlayer.appendTrack(nextTrack)
-                        Log.d("SmartMix", "Appended new track to infinity queue: ${nextTrack.title}")
-                    }
-                }
-            }
-        }
-    }
+    // ---------- библиотека ----------
 
     fun loadSongs() {
-        Log.d("ML", "Started load tracks!")
-        viewModelScope.launch(exceptionHandler) {
-            _errorState.value = ErrorState.None
-
+        viewModelScope.launch {
             audioRepository.getAudioFiles().fold(
                 onSuccess = { tracks ->
                     _songs.value = tracks
-                    _artists.value = getArtists(tracks)
-                    viewModelScope.launch(Dispatchers.IO) {
-                        val embeddingsMap = mutableMapOf<Long, FloatArray>()
-                        tracks.take(50).forEach { track ->
-                            val vector = audioEncoder.getEmbedding(track.uri)
-                            if (vector != null) {
-                                embeddingsMap[track.id] = vector
-                            }
-                        }
-                        val userProfile = playerDao.getUserProfile()
-                        smartMixEngine.setEmbeddings(embeddingsMap, userProfile?.globalProfile)
-                        Log.d("ML", "Successfully indexed ${embeddingsMap.size} tracks!")
+                    _artists.value = tracks.map { it.artist.trim() }
+                        .filter { it.isNotEmpty() }.distinct().sorted()
+
+                    // При каждом холодном старте приложения это будут новые 100 треков
+                    val randomSubsetForMix = tracks.shuffled().take(100)
+                    // фон: список показываем, не ждём кодирования
+                    launch {
+                        candidates.indexCollection(randomSubsetForMix)
                     }
+//                    launch { candidates.indexCollection(tracks) }
                 },
                 onFailure = { e ->
-                    Log.e("MusicPlayerViewModel", "Local DB Error", e)
-                    _errorState.value = ErrorState.GenericError("Ошибка чтения файлов: ${e.message}")
-                }
+                    _vmError.value = ErrorState.GenericError("Ошибка чтения файлов: ${e.message}")
+                },
             )
         }
     }
 
-    fun startSmartMix() {
-        Log.d("SmartMixDebug", "1. Button clicked!") // <--- ЛОГ 1
+    fun updateSearchQuery(query: String) { _searchQuery.value = query }
 
-        viewModelScope.launch(exceptionHandler) {
-            if (!smartMixEngine.isReady) {
-                Log.d("SmartMixDebug", "2. Engine not ready!") // <--- ЛОГ 2
-                _errorState.value = ErrorState.GenericError("Нейросеть еще анализирует треки...")
-                return@launch
-            }
+    // ---------- Smart Mix ----------
 
-            val allTracks = uiState.value.songs
-            if (allTracks.isEmpty()) {
-                Log.d("SmartMixDebug", "3. Tracks list is empty!") // <--- ЛОГ 3
-                return@launch
-            }
-
-            isSmartMixActive = true
-
-            val startTrack = allTracks.random()
-            Log.d("SmartMixDebug", "4. Start track selected: ${startTrack.title}") // <--- ЛОГ 4
-
-            smartMixEngine.startMix(startTrack.id)
-
-            val mixQueue = mutableListOf<Track>()
-            mixQueue.add(startTrack)
-
-            val nextId = smartMixEngine.getNextTrackId()
-            allTracks.find { it.id == nextId }?.let { mixQueue.add(it) }
-
-            Log.d("SmartMixDebug", "5. Sending ${mixQueue.size} tracks to player") // <--- ЛОГ 5
-            musicPlayer.setPlaylist(mixQueue, isSmartMix = true)
-        }
-    }
-
-
-
-    fun setupPlayerErrorListener() {
+    fun startSmartMix(seed: Track? = null) {
+        if (_session.value != null) return
         viewModelScope.launch {
-            musicPlayer.playerError.collect { error ->
-                _errorState.value = error
+            val session = mixSessionFactory.create()
+            if (session.activate(seed)) {
+                _session.value = session
+            } else {
+                session.shutdown()                    // не оставлять висеть пустую сессию
+                _vmError.value = ErrorState.GenericError("Нейросеть ещё анализирует треки…")
             }
         }
     }
 
-    fun updateSearchQuery(query: String) {
-        _searchQuery.value = query
+    fun stopSmartMix() {
+        val session = _session.value ?: return
+        _session.value = null                         // UI уходит в Idle сразу
+        viewModelScope.launch { session.deactivate() } // финализация фоном
     }
 
-    private fun getArtists(songs: List<Track>): List<String> {
-        return songs.map { it.artist.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+    fun dislikeCurrent() {
+        val trackId = uiState.value.currentTrack?.id ?: return
+        if (_dislikedTrackId.value == TrackId(trackId)) return   // guard: не спамить learn на двойной клик
+        _dislikedTrackId.value = TrackId(trackId)                // UI-факт: горит на этом треке
+        _session.value?.dislike()                       // RL-сигнал в конвейер
     }
 
-    fun createSongPlaylist(track: Track) {
-        viewModelScope.launch(exceptionHandler) {
-            val currentList = uiState.value.songs
-            val startIndex = currentList.indexOf(track).takeIf { it >= 0 } ?: 0
-            // Берем трек и всё, что под ним в списке, чтобы кнопка Next работала логично
-            val queue = currentList.subList(startIndex, currentList.size)
-            isSmartMixActive = false
-            musicPlayer.setPlaylist(queue, isSmartMix = false)
+    // ---------- лайки ----------
+
+    fun toggleLike(trackId: TrackId) {
+        viewModelScope.launch {
+            val newStatus = !trackStateRepository.isLiked(trackId)
+            trackStateRepository.setLiked(trackId, newStatus)
+            // RL-сигнал: только за ТЕКУЩИЙ трек и только за установку лайка.
+            // Случайное снятие сердечка не наказывает агента — явный негатив
+            // только через кнопку «Не то»
+            if (newStatus && trackId == TrackId(uiState.value.currentTrack?.id?: -1)) {
+                _session.value?.like()
+            }
         }
     }
+
+    // ---------- воспроизведение ----------
+
+    fun playTrackFromList(track: Track) {
+        viewModelScope.launch {
+            stopSmartMix()                             // явное действие юзера → Idle
+            val currentVisibleSongs = uiState.value.songs
+            val from = currentVisibleSongs.indexOf(track).coerceAtLeast(0)
+            playback.playManualQueue(
+                tracks = currentVisibleSongs.subList(from, currentVisibleSongs.size),
+                startIndex = 0
+            )
+//            val from = _songs.value.indexOf(track).coerceAtLeast(0)
+//            playback.playManualQueue(_songs.value.subList(from, _songs.value.size), 0)
+        }
+    }
+
+    fun startRandomPlaylist(seed: Track? = null) {   // seed: если юзер тапнул трек и хочет «шафл отсюда»
+        viewModelScope.launch {
+            stopSmartMix()                            // явное действие → гасим сессию, как учили
+            val pool = _songs.value
+            if (pool.isEmpty()) return@launch
+
+            val queue = pool.shuffled().toMutableList()
+            seed?.let { s ->
+                queue.remove(s)
+                queue.add(0, s)                       // выбранный трек — первым, остальные случайны
+            }
+            playback.playManualQueue(queue, 0)
+        }
+    }
+
 
     fun togglePlayback() {
-        viewModelScope.launch(exceptionHandler) {
-            if (uiState.value.currentTrack != null) {
-                if (musicPlayer.isPlaying.first()) musicPlayer.pause() else musicPlayer.play()
-            }
-        }
+        if (uiState.value.currentTrack == null) return
+        if (uiState.value.isPlaying) playback.pause() else playback.play()
     }
 
-    fun next() {
-        viewModelScope.launch(exceptionHandler) {
-            // Если мы в режиме Smart Mix, кнопка Next означает жесткий СКИП!
-            if (isSmartMixActive) {
-                // 1. Принудительно шлем негативный фидбек (Агент оттолкнется от текущего трека)
-                uiState.value.currentTrack?.let { track ->
-                    smartMixEngine.onFeedbackReceived(track.id, -1.0f)
-                }
-
-                // 2. Генерируем НОВЫЙ трек по обновленному вектору
-                val nextId = smartMixEngine.getNextTrackId()
-                val nextTrack = _songs.value.find { it.id == nextId }
-
-                if (nextTrack != null) {
-                    // 3. Жестко заменяем буфер ExoPlayer'а на этот новый трек
-                    musicPlayer.replaceNextTrack(nextTrack)
-                    Log.d("SmartMix", "Hard Skip! Replaced next track with: ${nextTrack.title}")
-                }
-            }
-
-            // 4. Даем команду плееру переключиться на этот новый трек
-            musicPlayer.next()
-        }
-    }
-
-
-    fun previous() {
-        viewModelScope.launch(exceptionHandler) { musicPlayer.previous() }
-    }
-    fun seekTo(positionMs: Long) {
-        viewModelScope.launch(exceptionHandler) { musicPlayer.seekTo(positionMs) }
-    }
-    fun getPosition(): Long = musicPlayer.getPosition()
-    fun getDuration(): Long = musicPlayer.getDuration()
+    fun next() = playback.next()           // вся «умная» часть — в сессии, из события Skipped
+    fun previous() = playback.previous()
+    fun seekTo(ms: Long) = playback.seekTo(ms)
 
     override fun onCleared() {
-        super.onCleared()
-        Log.d("MusicPlayerViewModel", "ViewModel cleared, player released")
+        _session.value?.shutdown()
     }
 }

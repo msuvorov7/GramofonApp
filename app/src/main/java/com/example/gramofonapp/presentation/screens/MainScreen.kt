@@ -3,6 +3,8 @@ package com.example.gramofonapp.presentation.screens
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -19,6 +21,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -30,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -37,11 +44,14 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.gramofonapp.domain.models.Track
+import com.example.gramofonapp.domain.player.smartmix.TrackId
 import com.example.gramofonapp.presentation.components.MiniPlayer
 import com.example.gramofonapp.presentation.components.SmartMixBanner
 import com.example.gramofonapp.presentation.components.TrackItem
+import com.example.gramofonapp.presentation.viewmodel.MixUiState
 import com.example.gramofonapp.presentation.viewmodel.MusicPlayerViewModel
 import com.example.gramofonapp.presentation.viewmodel.PlayerUiState
+import com.example.gramofonapp.utils.formatTotalDuration
 import org.koin.androidx.compose.koinViewModel
 
 
@@ -87,28 +97,22 @@ fun MainScreen(viewModel: MusicPlayerViewModel = koinViewModel()) {
         }
     }
 
-    // И добавь вызов checkLikeStatus, чтобы при смене трека сердечко обновлялось:
-    LaunchedEffect(uiState.currentTrack) {
-        uiState.currentTrack?.let { viewModel.checkLikeStatus(it.id) }
-    }
-
     // РАЗВЕТВЛЕНИЕ UI
     if (hasPermission) {
         // --- ПРАВА ЕСТЬ: Рисуем наш плеер ---
         MusicPlayerContent(
             uiState = uiState,
             onSearchQueryChange = { viewModel.updateSearchQuery(it) },
-            onTrackClick = { viewModel.createSongPlaylist(it) },
+            onTrackClick = { viewModel.playTrackFromList(it) },
             onTogglePlayback = { viewModel.togglePlayback() },
             onNext = { viewModel.next() },
             onPrev = { viewModel.previous() },
-//            onSmartMixClick = { viewModel.createRandomPlaylist() },
-            onSmartMixClick = { viewModel.startSmartMix() },
-            getPosition = { viewModel.getPosition() },
-            getDuration = { viewModel.getDuration() },
+            onSmartMixClick = { viewModel.startSmartMix(seed = null) }, // Запуск без контекста
+            onRandomPlaylistClick = {viewModel.startRandomPlaylist(seed = null)},
             onSeek = { viewModel.seekTo(it) },
-            onLikeToggle = { viewModel.toggleLike(it) },
-            onLibraryLongClick = { showDebugScreen = true }
+            onLikeToggle = { trackId -> viewModel.toggleLike(TrackId(trackId)) },
+            onDislikeClick = { viewModel.dislikeCurrent() },
+            onLibraryLongClick = { showDebugScreen = true },
         )
     } else {
         PermissionDeniedScreen(
@@ -138,14 +142,22 @@ fun MusicPlayerContent(
     onNext: () -> Unit,
     onPrev: () -> Unit,
     onSmartMixClick: () -> Unit,
-    getPosition: () -> Long,
-    getDuration: () -> Long,
+    onRandomPlaylistClick: () -> Unit,
     onSeek: (Long) -> Unit,
     onLikeToggle: (Long) -> Unit,
-    onLibraryLongClick: () -> Unit,
-    ) {
+    onDislikeClick: () -> Unit,
+    onLibraryLongClick: () -> Unit
+) {
     var showFullScreenPlayer by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
+
+    val totalDurationText = remember(uiState.songs) {
+        // Суммируем duration всех треков.
+        // ВНИМАНИЕ: Если в Track.duration у тебя лежат МИЛЛИСЕКУНДЫ, раздели сумму на 1000!
+        // Если лежат СЕКУНДЫ - оставляй как есть.
+        val totalSeconds = uiState.songs.sumOf { it.duration.toLong() }
+        formatTotalDuration(totalSeconds / 1_000)
+    }
 
     Box(
         modifier = Modifier
@@ -188,19 +200,43 @@ fun MusicPlayerContent(
                         onSmartMixClick()
                     }
                 )
-                Text(
-                    text = "Локальная библиотека",
-                    style = MaterialTheme.typography.titleMedium,
+                Row(
                     modifier = Modifier
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .pointerInput(Unit) {
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier.pointerInput(Unit) {
                             detectTapGestures(
                                 onLongPress = {
                                     onLibraryLongClick()
                                 }
                             )
                         }
-                )
+                    ) {
+                        Text(
+                            text = "Локальная библиотека (${uiState.songs.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        if (uiState.songs.isNotEmpty()) {
+                            Text(
+                                text = totalDurationText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                            )
+                        }
+                    }
+                    // КНОПКА СЛУЧАЙНОГО ПЛЕЙЛИСТА
+                    IconButton(onClick = { onRandomPlaylistClick() }) {
+                        Icon(
+                            imageVector = Icons.Default.Shuffle,
+                            contentDescription = "Shuffle All",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
                 LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(bottom = 16.dp)
@@ -224,15 +260,17 @@ fun MusicPlayerContent(
                 FullScreenPlayer(
                     track = track,
                     isPlaying = uiState.isPlaying,
+                    isLiked = uiState.isCurrentTrackLiked,
+                    isDisliked = uiState.isCurrentTrackDisliked,
+                    isSmartMixActive = uiState.mix is MixUiState.Active,
+                    positionMs = uiState.positionMs,
                     onClose = { showFullScreenPlayer = false },
                     onTogglePlayback = onTogglePlayback,
                     onNext = onNext,
                     onPrev = onPrev,
-                    getPosition = getPosition,
-                    getDuration = getDuration,
                     onSeek = onSeek,
-                    isCurrentTrackLiked = uiState.isCurrentTrackLiked,
                     onLikeToggle = onLikeToggle,
+                    onDislikeClick = onDislikeClick,
                 )
             }
         }

@@ -1,15 +1,19 @@
 package com.example.gramofonapp.data.media
 
 import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
+import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -27,14 +31,12 @@ class MediaPlaybackService : MediaSessionService() {
 
     private lateinit var player: ExoPlayer
     private lateinit var mediaSession: MediaSession
-    private lateinit var notificationProvider: MediaNotification.Provider
 
     @RequiresApi(Build.VERSION_CODES.O)
     override fun onCreate() {
         super.onCreate()
 
-//        createNotificationChannel()
-//        startForeground(NOTIFICATION_ID, createInitialNotification())
+        createNotificationChannel()
 
         // Создаем атрибуты аудио (говорим системе, что мы играем музыку)
         val audioAttributes = AudioAttributes.Builder()
@@ -51,20 +53,23 @@ class MediaPlaybackService : MediaSessionService() {
             .setSessionActivity(createContentIntent())
             .build()
 
-//        notificationProvider = DefaultMediaNotificationProvider
-//            .Builder(this)
-//            .setChannelId(CHANNEL_ID)
-//            .setNotificationId(NOTIFICATION_ID)
-//            .build()
-
-//        setMediaNotificationProvider(notificationProvider)
+        val notificationProvider = DefaultMediaNotificationProvider
+            .Builder(this)
+            .setChannelId(CHANNEL_ID)
+            .setNotificationId(NOTIFICATION_ID)
+            .build()
+        setMediaNotificationProvider(notificationProvider)
     }
 
-    private fun createInitialNotification(): Notification {
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(APPLICATION_NAME)
-            .setContentText("Ожидание воспроизведения...")
-            .build()
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                APPLICATION_NAME,
+                NotificationManager.IMPORTANCE_LOW
+            )
+            getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
+        }
     }
 
     private fun createContentIntent(): PendingIntent {
@@ -85,22 +90,22 @@ class MediaPlaybackService : MediaSessionService() {
         controllerInfo: MediaSession.ControllerInfo
     ): MediaSession = mediaSession
 
-//    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-//        super.onStartCommand(intent, flags, startId)
-//        return START_STICKY
-//    }
-
     override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        Log.d("LifecycleDebug", "Service: onTaskRemoved called")
         val player = mediaSession.player
 
         if (player.playWhenReady) {
+            Log.d("LifecycleDebug", "Service: Music is playing, surviving swipe")
             // МУЗЫКА ИГРАЕТ:
             // Мы ничего не делаем! Android оставит сервис работать в фоне (Foreground Service),
             // а виджет в шторке продолжит радовать пользователя.
         } else {
+            Log.d("LifecycleDebug", "Service: Clearing items and stopping")
             // МУЗЫКА НА ПАУЗЕ:
             // Пользователь смахнул приложение, и музыка не играет.
             // Значит, мы ему больше не нужны. Убиваем сервис и прячем виджет.
+            player.clearMediaItems()
             player.stop()
             mediaSession.release()
             stopSelf()
@@ -108,6 +113,7 @@ class MediaPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        Log.d("LifecycleDebug", "Service: onDestroy called")
         try {
             mediaSession.player.release()
             mediaSession.release()
