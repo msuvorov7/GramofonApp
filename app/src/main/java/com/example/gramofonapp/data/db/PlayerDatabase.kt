@@ -14,6 +14,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -22,7 +23,11 @@ import kotlinx.serialization.json.Json
 data class TelemetryPayload(
     val playedRatioPct: Int? = null,
     val durationSec: Long? = null,
-    val listenTimeSec: Long? = null
+    val listenTimeSec: Long? = null,
+    val listenedFraction: Float? = null,
+    val rationale: String? = null,
+    val isExploration: Boolean? = null,
+    val replacedCount: Int? = null
 )
 
 class PlayerTypeConverters {
@@ -65,6 +70,10 @@ data class TelemetryEventEntity(
     @ColumnInfo(name = "event_type") val eventType: String,
     @ColumnInfo(name = "item_id") val itemId: Long,
     @ColumnInfo(name = "is_organic") val isOrganic: Boolean,
+
+    @ColumnInfo(name = "session_id") val sessionId: String? = null,
+    @ColumnInfo(name = "reward") val reward: Float? = null,
+
     val payload: TelemetryPayload
 )
 
@@ -87,6 +96,7 @@ data class TrackEmbeddingEntity(
 data class UserProfileEntity(
     @PrimaryKey val id: Int = 1, // Всегда 1, так как юзер один
     @ColumnInfo(name = "global_profile") val globalProfile: FloatArray,
+    @ColumnInfo(name = "model_version") val modelVersion: String,
     @ColumnInfo(name = "last_updated") val lastUpdated: Long
 )
 
@@ -95,6 +105,9 @@ interface PlayerDao {
     // Телеметрия
     @Insert
     fun insertEvent(event: TelemetryEventEntity): Long
+
+    @Insert
+    fun insertEvents(events: List<TelemetryEventEntity>)
 
     // Очистка по времени (защита от старых логов)
     @Query("DELETE FROM telemetry_events WHERE timestamp < :oldestTimestamp")
@@ -129,6 +142,8 @@ interface PlayerDao {
     @Query("SELECT * FROM user_profile WHERE id = 1")
     fun getUserProfile(): UserProfileEntity?
 
+    @Query("SELECT is_liked FROM track_states WHERE trackId = :trackId")
+    fun observeLiked(trackId: Long): Flow<Boolean?>
 }
 
 
@@ -139,7 +154,7 @@ interface PlayerDao {
         TrackEmbeddingEntity::class,
         UserProfileEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(PlayerTypeConverters::class)

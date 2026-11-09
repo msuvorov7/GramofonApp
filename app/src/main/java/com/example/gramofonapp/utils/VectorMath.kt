@@ -36,45 +36,5 @@ object VectorMath {
         val norm = sqrt(sum.toDouble()).toFloat()
         return FloatArray(v.size) { v[it] / norm }
     }
-
-    // Найти ID ближайшего трека
-    fun findNearestTrack(
-        targetVector: FloatArray,
-        allEmbeddings: Map<Long, FloatArray>,
-        excludeIds: Set<Long> = emptySet()
-    ): Long? {
-        var bestId: Long? = null
-        var maxSimilarity = -2f // Косинус всегда >= -1
-
-        for ((id, vector) in allEmbeddings) {
-            if (id in excludeIds) continue
-            val sim = dotProduct(targetVector, vector)
-            if (sim > maxSimilarity) {
-                maxSimilarity = sim
-                bestId = id
-            }
-        }
-        return bestId
-    }
-
-    // Возвращает список из K ближайших соседей
-    fun findTopKNearest(
-        targetVector: FloatArray,
-        allEmbeddings: Map<Long, FloatArray>,
-        excludeIds: Set<Long>,
-        k: Int = 5
-    ): List<Long> {
-        return allEmbeddings.entries
-            .asSequence()
-            .filter { it.key !in excludeIds }
-            // Считаем сходство и сохраняем в пары (ID, Score)
-            .map { it.key to dotProduct(targetVector, it.value) }
-            // Сортируем по убыванию сходства
-            .sortedByDescending { it.second }
-            // Берем первые K элементов
-            .take(k)
-            .map { it.first }
-            .toList()
-    }
 }
 
