@@ -109,6 +109,7 @@ fun MainScreen(viewModel: MusicPlayerViewModel = koinViewModel()) {
             onNext = { viewModel.next() },
             onPrev = { viewModel.previous() },
             onSmartMixClick = { viewModel.startSmartMix(seed = null) }, // Запуск без контекста
+            onSmartMixFromTrack = { viewModel.startSmartMix() },
             onRandomPlaylistClick = {viewModel.startRandomPlaylist(seed = null)},
             onSeek = { viewModel.seekTo(it) },
             onLikeToggle = { trackId -> viewModel.toggleLike(TrackId(trackId)) },
@@ -143,6 +144,7 @@ fun MusicPlayerContent(
     onNext: () -> Unit,
     onPrev: () -> Unit,
     onSmartMixClick: () -> Unit,
+    onSmartMixFromTrack: (Track) -> Unit,
     onRandomPlaylistClick: () -> Unit,
     onSeek: (Long) -> Unit,
     onLikeToggle: (Long) -> Unit,
@@ -254,10 +256,17 @@ fun MusicPlayerContent(
                     contentPadding = PaddingValues(bottom = 16.dp)
                 ) {
                     items(uiState.songs) { song ->
-                        TrackItem(track = song, onClick = {
-                            focusManager.clearFocus()
-                            onTrackClick(song)
-                        })
+                        TrackItem(
+                            track = song,
+                            onClick = {
+                                focusManager.clearFocus()
+                                onTrackClick(song)
+                            },
+                            onSmartMixFromHere = {
+                                focusManager.clearFocus()
+                                onSmartMixFromTrack(song) // Запуск ИИ с якорем
+                            }
+                        )
                     }
                 }
             }
