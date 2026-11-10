@@ -13,7 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,7 +26,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -31,9 +33,11 @@ import com.example.gramofonapp.domain.models.Track
 import com.example.gramofonapp.utils.AudioCoverRequest
 
 @Composable
-fun TrackItem(track: Track, onClick: () -> Unit) {
-    val context = LocalContext.current
-
+fun TrackItem(
+    track: Track,
+    onClick: () -> Unit,
+    onSmartMixFromHere: () -> Unit
+    ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -76,6 +80,15 @@ fun TrackItem(track: Track, onClick: () -> Unit) {
                 color = Color.Gray,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+        // Иконка Smart Mix прямо в строке
+        IconButton(onClick = onSmartMixFromHere) {
+            Icon(
+                imageVector = Icons.Default.AutoAwesome, // Иконка "Магии"
+                contentDescription = "Smart Mix from this track",
+                // Красим в акцентный цвет (тот же, что и у большого баннера)
+                tint = MaterialTheme.colorScheme.primary
             )
         }
     }

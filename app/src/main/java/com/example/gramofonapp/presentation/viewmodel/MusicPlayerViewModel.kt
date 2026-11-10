@@ -133,8 +133,12 @@ class MusicPlayerViewModel(
     // ---------- Smart Mix ----------
 
     fun startSmartMix(seed: Track? = null) {
-        if (_session.value != null) return
         viewModelScope.launch {
+            // Если микс уже играет, убиваем старую сессию!
+            _session.value?.shutdown()
+            _session.value = null
+
+            // Создаем новую волну
             val session = mixSessionFactory.create()
             if (session.activate(seed)) {
                 _session.value = session
