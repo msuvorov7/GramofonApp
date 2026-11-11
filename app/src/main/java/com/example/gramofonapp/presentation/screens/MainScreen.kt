@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.gramofonapp.domain.models.Track
 import com.example.gramofonapp.domain.player.smartmix.TrackId
+import com.example.gramofonapp.presentation.components.ExpandableSearchBar
 import com.example.gramofonapp.presentation.components.MiniPlayer
 import com.example.gramofonapp.presentation.components.SmartMixBanner
 import com.example.gramofonapp.presentation.components.TrackItem
@@ -172,6 +173,14 @@ fun MusicPlayerContent(
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+//            topBar = {
+//                ExpandableSearchBar(
+//                    query = uiState.searchQuery,
+//                    onQueryChange = onSearchQueryChange,
+//                    searchResults = uiState.songs,
+//                    onTrackClick = onTrackClick
+//                )
+//            },
             bottomBar = {
                 Box(modifier = Modifier.navigationBarsPadding()) {
                     MiniPlayer(
