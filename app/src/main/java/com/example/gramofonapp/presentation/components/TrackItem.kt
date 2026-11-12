@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -85,7 +86,7 @@ fun TrackItem(
         // Иконка Smart Mix прямо в строке
         IconButton(onClick = onSmartMixFromHere) {
             Icon(
-                imageVector = Icons.Default.AutoAwesome, // Иконка "Магии"
+                imageVector = Icons.Default.Waves, // Иконка "Волны"
                 contentDescription = "Smart Mix from this track",
                 // Красим в акцентный цвет (тот же, что и у большого баннера)
                 tint = MaterialTheme.colorScheme.primary
