@@ -19,6 +19,10 @@ class DefaultSmartMixAgent(
         Log.d("SmartMixAgent", "Restored Global Profile. Model version: ${snapshot.modelVersion}")
     }
 
+    override fun setAnchor(vector: Vec) {
+        anchor = VectorMath.normalize(vector)
+    }
+
     override fun proposeTarget(): TargetVibe {
         check(::anchor.isInitialized) { "Agent not initialized: restore() first" }
 

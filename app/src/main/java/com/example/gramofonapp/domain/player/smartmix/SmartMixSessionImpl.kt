@@ -64,6 +64,7 @@ class SmartMixSessionImpl(
     override suspend fun activate(seed: Track?): Boolean {
         if (sessionId != null || !candidates.isReady) return false
         Log.d("SmartMixSession", "Activating SmartMix...")
+        Log.d("SmartMixSession", "Seed: ${seed?.title}")
 
         // Якорь: профиль из хранилища, совместимый по модели; иначе центроид
         val snapshot = profileStore.load()
@@ -74,11 +75,26 @@ class SmartMixSessionImpl(
             )
         agent.restore(snapshot)
 
-        // Стартовый трек: seed юзера или ближайший к якорю (точный, без монетки)
-        val startTrack = seed
-            ?: candidates.nearest(agent.snapshot().preferenceVector, emptySet(), 10)
-                .randomOrNull()?.track
-            ?: return false
+        val startTrack: Track
+
+        if (seed != null) {
+            // Сценарий: волна по треку
+            startTrack = seed
+            // Мгновенно переносим Якорь Агента на вектор этого трека
+            val seedVector = candidates.getVector(TrackId(seed.id))
+            if (seedVector != null) {
+                agent.setAnchor(seedVector)
+                Log.d("SmartMixSession", "Wave started. Anchor set to seed track.")
+            }
+        } else {
+            // Сценарий: Запуск SMART MIX
+            // Якорь уже стоит на globalProfile (после restore).
+            // Ищем ближайший к нему трек для старта.
+            startTrack = candidates.nearest(agent.snapshot().preferenceVector, emptySet(), 1)
+                .firstOrNull()?.track
+                ?: return false
+            Log.d("SmartMixSession", "Smart Mix started from Global Profile.")
+        }
 
         Log.d("SmartMixSession", "Session ACTIVE. Start track: ${startTrack.title}")
 

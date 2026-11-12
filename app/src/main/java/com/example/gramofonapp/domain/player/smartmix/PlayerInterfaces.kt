@@ -41,6 +41,7 @@ interface SmartMixAgent {
     fun learn(trackId: TrackId, vector: Vec, reward: Reward)
     fun snapshot(): AgentSnapshot // Возвращает Global Profile для БД
     fun restore(snapshot: AgentSnapshot)
+    fun setAnchor(vector: Vec)
 }
 
 interface CandidateSource {
