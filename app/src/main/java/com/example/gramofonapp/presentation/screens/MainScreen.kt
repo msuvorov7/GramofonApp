@@ -110,7 +110,7 @@ fun MainScreen(viewModel: MusicPlayerViewModel = koinViewModel()) {
             onNext = { viewModel.next() },
             onPrev = { viewModel.previous() },
             onSmartMixClick = { viewModel.startSmartMix(seed = null) }, // Запуск без контекста
-            onSmartMixFromTrack = { viewModel.startSmartMix() },
+            onSmartMixFromTrack = { viewModel.startSmartMix(it) },
             onRandomPlaylistClick = {viewModel.startRandomPlaylist(seed = null)},
             onSeek = { viewModel.seekTo(it) },
             onLikeToggle = { trackId -> viewModel.toggleLike(TrackId(trackId)) },
