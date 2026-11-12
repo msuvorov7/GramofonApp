@@ -98,7 +98,7 @@ private fun TelemetryEvent.toEntity(): TelemetryEventEntity = when (this) {
     is RewardObserved -> TelemetryEventEntity(
         timestamp = now(), sessionId = sessionId,
         eventType = "reward",
-        itemId = this.event.trackIdOrNull ?: 0L,
+        itemId = this.event.extractTrackId,
         isOrganic = true,
         reward = reward.value.takeIf { it != 0f },
         payload = TelemetryPayload(
@@ -109,7 +109,7 @@ private fun TelemetryEvent.toEntity(): TelemetryEventEntity = when (this) {
     is Decision -> TelemetryEventEntity(
         timestamp = now(), sessionId = sessionId,
         eventType = "decision",
-        itemId = (chosenTrackId ?: 0L) as Long,
+        itemId = chosenTrackId?.value ?: 0L,
         isOrganic = true,
         reward = null,
         payload = TelemetryPayload(rationale = target.rationale, isExploration = isExploration),
@@ -127,19 +127,12 @@ private fun TelemetryEvent.toEntity(): TelemetryEventEntity = when (this) {
     is ListenObserved -> TelemetryEventEntity(
         timestamp = now(), sessionId = null,
         eventType = "listen",
-        itemId = this.event.trackIdOrNull ?: 0L,
+        itemId = this.event.extractTrackId,
         isOrganic = true, reward = null, payload = TelemetryPayload(),
     )
 }
 
-private val PlaybackEvent.trackIdOrNull: Long? get() = when (this) {
-    is PlaybackEvent.Started -> trackId.value
-    is PlaybackEvent.Skipped -> trackId.value
-    is PlaybackEvent.Completed -> trackId.value
-    is PlaybackEvent.Liked -> trackId.value
-    is PlaybackEvent.Disliked -> trackId.value
-    is PlaybackEvent.Progress -> trackId.value
-    is PlaybackEvent.Failed -> trackId.value
-}
+// Извлекаем чистый примитивный Long
+private val PlaybackEvent.extractTrackId: Long get() = this.trackId.value
 
 private fun now() = System.currentTimeMillis()
