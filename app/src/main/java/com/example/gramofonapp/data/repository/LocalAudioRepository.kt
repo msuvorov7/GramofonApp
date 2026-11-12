@@ -54,7 +54,9 @@ class LocalAudioRepository(
         runCatching {
             val songs = mutableListOf<Track>()
             val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
-            val sortOrder = "${MediaStore.Audio.Media.TITLE} ASC"
+            val sortOrder = "${MediaStore.Audio.Media.ARTIST} ASC, " +
+                    "${MediaStore.Audio.Media.ALBUM} ASC, " +
+                    "${MediaStore.Audio.Media.TITLE} ASC"
 
             contentResolver.query(
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,

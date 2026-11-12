@@ -54,7 +54,8 @@ class MusicPlayerViewModel(
             songs = if (query.isBlank()) songs
             else songs.filter {
                 it.title.contains(query, ignoreCase = true) ||
-                        it.artist.contains(query, ignoreCase = true)
+                        it.artist.contains(query, ignoreCase = true) ||
+                        (it.album != null && it.album.contains(query, ignoreCase = true))
             },
             query = query,       // сырая строка — для поля ввода
             artists = artists,
