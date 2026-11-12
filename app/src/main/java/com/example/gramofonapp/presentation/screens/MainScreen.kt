@@ -155,6 +155,9 @@ fun MusicPlayerContent(
     var showFullScreenPlayer by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
 
+    val isSearchActive = uiState.searchQuery.isNotBlank()
+    val headerTitle = if (isSearchActive) "Результаты поиска" else "Локальная библиотека"
+
     val totalDurationText = remember(uiState.songs) {
         // Суммируем duration всех треков.
         // ВНИМАНИЕ: Если в Track.duration у тебя лежат МИЛЛИСЕКУНДЫ, раздели сумму на 1000!
@@ -240,12 +243,12 @@ fun MusicPlayerContent(
                         }
                     ) {
                         Text(
-                            text = "Локальная библиотека (${uiState.songs.size})",
+                            text = headerTitle,
                             style = MaterialTheme.typography.titleMedium,
                         )
                         if (uiState.songs.isNotEmpty()) {
                             Text(
-                                text = totalDurationText,
+                                text = "${uiState.songs.size} • $totalDurationText",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
                             )
