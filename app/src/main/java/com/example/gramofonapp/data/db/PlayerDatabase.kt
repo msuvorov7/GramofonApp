@@ -56,12 +56,17 @@ class PlayerTypeConverters {
     }
 }
 
+//@Entity(
+//    tableName = "telemetry_events",
+//    indices = [
+//        Index(value = ["item_id"]),
+//        Index(value = ["timestamp"])
+//    ]
+//)
+
 @Entity(
     tableName = "telemetry_events",
-    indices = [
-        Index(value = ["item_id"]),
-        Index(value = ["timestamp"])
-    ]
+    indices = [Index("session_id"), Index("event_type", "timestamp")]
 )
 
 data class TelemetryEventEntity(
@@ -144,6 +149,53 @@ interface PlayerDao {
 
     @Query("SELECT is_liked FROM track_states WHERE trackId = :trackId")
     fun observeLiked(trackId: Long): Flow<Boolean?>
+
+    // --- Телеметрия: агрегаты для debug-дашборда ---
+
+    /** Row-DTO для GROUP BY (Room мапит по алиасам колонок). */
+    data class SessionSummaryRow(
+        val sessionId: String,
+        val startedAt: Long,
+        val endedAt: Long,
+        val trackCount: Int,
+        val avgReward: Float,
+        val skipRate: Float,
+    )
+
+    data class RewardPointRow(
+        val timestamp: Long,
+        val reward: Float,
+    )
+
+    @Query(
+        """
+    SELECT session_id           AS sessionId,
+           MIN(timestamp)       AS startedAt,
+           MAX(timestamp)       AS endedAt,
+           COUNT(*)             AS trackCount,
+           AVG(reward)          AS avgReward,
+           SUM(CASE WHEN reward < 0 THEN 1 ELSE 0 END) * 1.0 / COUNT(*) AS skipRate
+    FROM telemetry_events
+    WHERE event_type = 'reward' AND session_id IS NOT NULL
+    GROUP BY session_id
+    ORDER BY startedAt DESC
+    LIMIT :limit
+    """
+    )
+    fun observeSessionSummaries(limit: Int): Flow<List<SessionSummaryRow>>
+
+    @Query(
+        """
+    SELECT timestamp, reward
+    FROM telemetry_events
+    WHERE session_id = :sessionId
+      AND event_type = 'reward'
+      AND reward IS NOT NULL
+    ORDER BY timestamp ASC
+    """
+    )
+    fun observeRewardTimeline(sessionId: String): Flow<List<RewardPointRow>>
+
 }
 
 
@@ -154,7 +206,7 @@ interface PlayerDao {
         TrackEmbeddingEntity::class,
         UserProfileEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 @TypeConverters(PlayerTypeConverters::class)

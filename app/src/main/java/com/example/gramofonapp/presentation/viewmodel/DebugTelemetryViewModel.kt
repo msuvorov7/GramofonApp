@@ -2,30 +2,67 @@ package com.example.gramofonapp.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.paging.Pager
-import androidx.paging.PagingConfig
-import androidx.paging.PagingData
-import androidx.paging.cachedIn
-import androidx.paging.map
-import com.example.gramofonapp.data.db.PlayerDao
+import com.example.gramofonapp.domain.telemetry.RewardPoint
+import com.example.gramofonapp.domain.telemetry.SessionSummary
+import com.example.gramofonapp.domain.telemetry.TelemetryReader
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 
+data class SessionDetail(
+    val summary: SessionSummary,
+    val timeline: List<RewardPoint>,
+)
+
+data class DebugTelemetryUiState(
+    val sessions: List<SessionSummary> = emptyList(),
+    /** != null => экран деталей; null => список сессий */
+    val detail: SessionDetail? = null,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
 class DebugTelemetryViewModel(
-    private val playerDao: PlayerDao
+    private val telemetryReader: TelemetryReader,
 ) : ViewModel() {
 
-    // Создаем Pager. Он будет запрашивать по 50 строк за раз.
-    val pagedLogs: Flow<PagingData<String>> = Pager(
-        config = PagingConfig(
-            pageSize = 10,
-            enablePlaceholders = false
-        ),
-        pagingSourceFactory = { playerDao.getPagedEvents() } // Передаем метод из DAO
-    ).flow
-        .map { pagingData ->
-            // Превращаем Entity в строку прямо в потоке
-            pagingData.map { it.toString() }
+    private val selectedSessionId = MutableStateFlow<String?>(null)
+
+    private val sessions = telemetryReader.observeLastSessions(limit = 20)
+
+    private val detail: Flow<SessionDetail?> =
+        combine(sessions, selectedSessionId) { list, id ->
+            id?.let { selected -> list.firstOrNull { it.sessionId == selected } }
+        }.flatMapLatest { summary ->
+            if (summary == null) {
+                flowOf(null)
+            } else {
+                telemetryReader.observeRewardTimeline(summary.sessionId)
+                    .map { points -> SessionDetail(summary, points) }
+            }
         }
-        .cachedIn(viewModelScope) // Кэшируем в рамках ViewModel, чтобы при повороте экрана не качать заново
+
+    val uiState: StateFlow<DebugTelemetryUiState> = combine(
+        sessions, detail, selectedSessionId,
+    ) { sessions, detail, _ ->
+        DebugTelemetryUiState(sessions = sessions, detail = detail)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = DebugTelemetryUiState(),
+    )
+
+    fun onSessionClicked(sessionId: String) {
+        selectedSessionId.value = sessionId
+    }
+
+    fun onBack() {
+        selectedSessionId.value = null
+    }
 }

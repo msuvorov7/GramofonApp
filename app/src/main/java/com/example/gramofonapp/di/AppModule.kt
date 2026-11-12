@@ -7,6 +7,7 @@ import com.example.gramofonapp.data.ml.EmbeddingModel
 import com.example.gramofonapp.data.repository.LocalAudioRepository
 import com.example.gramofonapp.data.telemetry.ProfileStore
 import com.example.gramofonapp.data.telemetry.RoomProfileStore
+import com.example.gramofonapp.data.telemetry.RoomTelemetryReader
 import com.example.gramofonapp.data.telemetry.RoomTelemetrySink
 import com.example.gramofonapp.domain.player.smartmix.CandidateSource
 import com.example.gramofonapp.domain.player.smartmix.DefaultCandidateSource
@@ -19,6 +20,7 @@ import com.example.gramofonapp.domain.player.smartmix.SmartMixSessionFactory
 import com.example.gramofonapp.domain.repository.AudioRepository
 import com.example.gramofonapp.domain.repository.RoomTrackStateRepository
 import com.example.gramofonapp.domain.repository.TrackStateRepository
+import com.example.gramofonapp.domain.telemetry.TelemetryReader
 import com.example.gramofonapp.domain.telemetry.TelemetrySink
 import com.example.gramofonapp.presentation.viewmodel.DebugTelemetryViewModel
 import com.example.gramofonapp.presentation.viewmodel.MusicPlayerViewModel
@@ -67,7 +69,7 @@ val appModule = module {
 
     // ---------- 6. Телеметрия ----------
     single<TelemetrySink> { RoomTelemetrySink(get(), get(qualifier = ApplicationScope)) }
-    // TODO(шаг 5): single<TelemetryReader> { RoomTelemetryReader(get()) }
+    single<TelemetryReader> { RoomTelemetryReader(get()) }
 
     // ---------- 7. Smart Mix (ядро) ----------
     single<CandidateSource> { DefaultCandidateSource(get(), get()) }
