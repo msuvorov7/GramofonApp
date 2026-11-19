@@ -112,8 +112,9 @@ dependencies {
     implementation("androidx.paging:paging-compose:$pagingVersion")
 
     // TensorFlow Lite для запуска нашей ML-модели
-    implementation("org.tensorflow:tensorflow-lite:2.16.1")
-    implementation("org.tensorflow:tensorflow-lite-support:0.4.4")
-
+    implementation("com.google.ai.edge.litert:litert:1.4.0")
+//    implementation("org.tensorflow:tensorflow-lite-support:0.4.4")
+    // TFLite Task Library для обработки текста (Токенизатор)
+//    implementation("org.tensorflow:tensorflow-lite-task-text:0.4.4")
 
 }
