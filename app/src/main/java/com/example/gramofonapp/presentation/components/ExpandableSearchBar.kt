@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
@@ -32,6 +33,11 @@ fun ExpandableSearchBar(
     var isSearchActive by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+
+    // Создаем состояние списка
+    val listState = rememberLazyListState()
+    // Определяем, летит ли список прямо сейчас
+    val isScrolling = listState.isScrollInProgress
 
     // Анимация перехода между режимами
     Crossfade(targetState = isSearchActive, label = "SearchAnimation") { active ->
@@ -70,12 +76,14 @@ fun ExpandableSearchBar(
             ) {
                 // Здесь будут результаты поиска
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 80.dp) // Отступ под MiniPlayer
                 ) {
                     items(searchResults) { track ->
                         TrackItem(
                             track = track,
+                            isScrolling = isScrolling,
                             onClick = {
                                 focusManager.clearFocus()
                                 isSearchActive = false // Закрываем поиск после выбора
