@@ -36,6 +36,7 @@ import com.example.gramofonapp.utils.AudioCoverRequest
 @Composable
 fun TrackItem(
     track: Track,
+    isScrolling: Boolean,
     onClick: () -> Unit,
     onSmartMixFromHere: () -> Unit
     ) {
@@ -54,15 +55,26 @@ fun TrackItem(
                 .background(Color.LightGray.copy(alpha = 0.3f)),
             contentAlignment = Alignment.Center
         ) {
-            AsyncImage(
-                model = AudioCoverRequest(track.uri), // Просто передаем строку URI! Coil сделает всё сам.
-                contentDescription = "Album Art",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-                // Заглушка, если картинки нет или она грузится
-                error = rememberVectorPainter(Icons.Default.MusicNote),
-                fallback = rememberVectorPainter(Icons.Default.MusicNote)
-            )
+            // Если список летит, мы даже не пытаемся вызвать AsyncImage.
+            // Показываем заглушку (ноту).
+            if (isScrolling) {
+                Icon(
+                    imageVector = Icons.Default.MusicNote,
+                    contentDescription = "Loading...",
+                    tint = Color.Gray
+                )
+            } else {
+                // Когда скролл остановился - грузим картинку
+                AsyncImage(
+                    model = AudioCoverRequest(track.uri), // Просто передаем строку URI! Coil сделает всё сам.
+                    contentDescription = "Album Art",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                    // Заглушка, если картинки нет или она грузится
+                    error = rememberVectorPainter(Icons.Default.MusicNote),
+                    fallback = rememberVectorPainter(Icons.Default.MusicNote)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.width(16.dp))

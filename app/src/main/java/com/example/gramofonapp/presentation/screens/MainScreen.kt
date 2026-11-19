@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
@@ -165,6 +166,10 @@ fun MusicPlayerContent(
         val totalSeconds = uiState.songs.sumOf { it.duration.toLong() }
         formatTotalDuration(totalSeconds / 1_000)
     }
+    // Создаем состояние списка
+    val listState = rememberLazyListState()
+    // Определяем, летит ли список прямо сейчас
+    val isScrolling = listState.isScrollInProgress
 
     Box(
         modifier = Modifier
@@ -264,12 +269,14 @@ fun MusicPlayerContent(
                     }
                 }
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(bottom = 16.dp)
                 ) {
                     items(uiState.songs) { song ->
                         TrackItem(
                             track = song,
+                            isScrolling = isScrolling,
                             onClick = {
                                 focusManager.clearFocus()
                                 onTrackClick(song)
