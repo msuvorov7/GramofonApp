@@ -10,6 +10,8 @@ import com.example.gramofonapp.domain.player.smartmix.PlaybackControl
 import com.example.gramofonapp.domain.player.smartmix.SmartMixSession
 import com.example.gramofonapp.domain.player.smartmix.SmartMixSessionFactory
 import com.example.gramofonapp.domain.player.smartmix.TrackId
+import com.example.gramofonapp.domain.player.vibesearch.VibeSearchEngine
+import com.example.gramofonapp.domain.player.vibesearch.VibeSearchState
 import com.example.gramofonapp.domain.repository.AudioRepository
 import com.example.gramofonapp.domain.repository.TrackStateRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -32,6 +35,8 @@ class MusicPlayerViewModel(
     private val trackStateRepository: TrackStateRepository,
     private val candidates: CandidateSource,
     private val mixSessionFactory: SmartMixSessionFactory,
+//    private val vibeSearchUseCase: VibeSearchUseCase,
+    private val vibeSearchEngine: VibeSearchEngine,
 ) : ViewModel() {
 
     private val _songs = MutableStateFlow<List<Track>>(emptyList())
@@ -49,15 +54,17 @@ class MusicPlayerViewModel(
     ) { p, t, pos -> CorePlayerState(p, t, pos) }
 
     private data class LibraryState(val songs: List<Track>, val query: String, val artists: List<String>)
-    private val libraryState = combine(_songs, _searchQuery, _artists) { songs, query, artists ->
+
+    private val libraryState = combine(_songs, _searchQuery, _artists, vibeSearchEngine.state) { songs, query, artists, searchState ->
+        val hits = when (searchState) {
+            is VibeSearchState.Partial -> searchState.hits
+            is VibeSearchState.Fused -> searchState.hits
+            else -> emptyList()
+        }
+
         LibraryState(
-            songs = if (query.isBlank()) songs
-            else songs.filter {
-                it.title.contains(query, ignoreCase = true) ||
-                        it.artist.contains(query, ignoreCase = true) ||
-                        (it.album != null && it.album.contains(query, ignoreCase = true))
-            },
-            query = query,       // сырая строка — для поля ввода
+            songs = if (query.isBlank()) songs else hits.map { it.track },
+            query = query,
             artists = artists,
         )
     }
@@ -114,6 +121,8 @@ class MusicPlayerViewModel(
                     _artists.value = tracks.map { it.artist.trim() }
                         .filter { it.isNotEmpty() }.distinct().sorted()
 
+                    vibeSearchEngine.onLibraryUpdated(tracks)
+
                     // При каждом холодном старте приложения это будут новые 50 треков
                     val randomSubsetForMix = tracks.shuffled().take(50)
                     // фон: список показываем, не ждём кодирования
@@ -129,7 +138,11 @@ class MusicPlayerViewModel(
         }
     }
 
-    fun updateSearchQuery(query: String) { _searchQuery.value = query }
+//    fun updateSearchQuery(query: String) { _searchQuery.value = query }
+    fun updateSearchQuery(query: String) {
+        _searchQuery.value = query                    // синхронно (Main.immediate) — поле не мигает
+        vibeSearchEngine.onQueryChanged(query)        // движку — та же raw-строка
+    }
 
     // ---------- Smart Mix ----------
 

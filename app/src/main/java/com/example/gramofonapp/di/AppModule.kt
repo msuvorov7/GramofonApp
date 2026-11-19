@@ -4,6 +4,7 @@ import com.example.gramofonapp.data.db.PlayerDatabase
 import com.example.gramofonapp.data.media.ExoPlayerAdapter
 import com.example.gramofonapp.data.media.PcmDecoder
 import com.example.gramofonapp.data.ml.EmbeddingModel
+import com.example.gramofonapp.data.ml.LiteRtTextEncoder
 import com.example.gramofonapp.data.repository.LocalAudioRepository
 import com.example.gramofonapp.data.telemetry.ProfileStore
 import com.example.gramofonapp.data.telemetry.RoomProfileStore
@@ -17,6 +18,12 @@ import com.example.gramofonapp.domain.player.smartmix.MixTuning
 import com.example.gramofonapp.domain.player.smartmix.PlaybackControl
 import com.example.gramofonapp.domain.player.smartmix.RewardPolicy
 import com.example.gramofonapp.domain.player.smartmix.SmartMixSessionFactory
+import com.example.gramofonapp.domain.player.vibesearch.DefaultLexicalSearcher
+import com.example.gramofonapp.domain.player.vibesearch.DefaultSemanticSearcher
+import com.example.gramofonapp.domain.player.vibesearch.LexicalSearcher
+import com.example.gramofonapp.domain.player.vibesearch.SemanticSearcher
+import com.example.gramofonapp.domain.player.vibesearch.TextEmbedder
+import com.example.gramofonapp.domain.player.vibesearch.VibeSearchEngine
 import com.example.gramofonapp.domain.repository.AudioRepository
 import com.example.gramofonapp.domain.repository.RoomTrackStateRepository
 import com.example.gramofonapp.domain.repository.TrackStateRepository
@@ -79,7 +86,14 @@ val appModule = module {
     // ВАЖНО: SmartMixSession здесь НЕ регистрируется.
     // Сессии создаёт фабрика: startSmartMix() → create().activate(seed)
 
-    // ---------- 8. ViewModels ----------
+    // ---------- 8. VibeSearch ----------
+    single<TextEmbedder> { LiteRtTextEncoder(androidContext(), get()) }
+        .onClose { it?.close() }
+    single<LexicalSearcher> { DefaultLexicalSearcher() }
+    single<SemanticSearcher> { DefaultSemanticSearcher(get(), get()) }
+    single { VibeSearchEngine(lexical = get(), semantic = get()) }
+
+    // ---------- 9. ViewModels ----------
     viewModel {
         MusicPlayerViewModel(
             playback = get(),
@@ -87,6 +101,8 @@ val appModule = module {
             trackStateRepository = get(),
             candidates = get(),
             mixSessionFactory = get(),
+//            vibeSearchUseCase = get(),
+            vibeSearchEngine = get(),
         )
     }
     viewModel { DebugTelemetryViewModel(get()) }
