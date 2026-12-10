@@ -5,11 +5,15 @@ import androidx.lifecycle.viewModelScope
 import com.example.gramofonapp.domain.models.ErrorState
 import com.example.gramofonapp.domain.models.Track
 import com.example.gramofonapp.domain.player.smartmix.CandidateSource
+import com.example.gramofonapp.domain.player.smartmix.IndexerPhase
+import com.example.gramofonapp.domain.player.smartmix.MixIndexer
 import com.example.gramofonapp.domain.player.smartmix.MixState
+import com.example.gramofonapp.domain.player.smartmix.MixTuning
 import com.example.gramofonapp.domain.player.smartmix.PlaybackControl
 import com.example.gramofonapp.domain.player.smartmix.SmartMixSession
 import com.example.gramofonapp.domain.player.smartmix.SmartMixSessionFactory
 import com.example.gramofonapp.domain.player.smartmix.TrackId
+import com.example.gramofonapp.domain.player.vibesearch.SearchAnchor
 import com.example.gramofonapp.domain.player.vibesearch.VibeSearchEngine
 import com.example.gramofonapp.domain.player.vibesearch.VibeSearchState
 import com.example.gramofonapp.domain.repository.AudioRepository
@@ -35,7 +39,8 @@ class MusicPlayerViewModel(
     private val trackStateRepository: TrackStateRepository,
     private val candidates: CandidateSource,
     private val mixSessionFactory: SmartMixSessionFactory,
-//    private val vibeSearchUseCase: VibeSearchUseCase,
+    private val indexer: MixIndexer,
+    private val tuning: MixTuning,
     private val vibeSearchEngine: VibeSearchEngine,
 ) : ViewModel() {
 
@@ -53,7 +58,12 @@ class MusicPlayerViewModel(
         playback.isPlaying, playback.currentTrack, playback.positionMs
     ) { p, t, pos -> CorePlayerState(p, t, pos) }
 
-    private data class LibraryState(val songs: List<Track>, val query: String, val artists: List<String>)
+    private data class LibraryState(
+        val songs: List<Track>,
+        val query: String,
+        val artists: List<String>,
+        val searchAnchor: SearchAnchor?
+    )
 
     private val libraryState = combine(_songs, _searchQuery, _artists, vibeSearchEngine.state) { songs, query, artists, searchState ->
         val hits = when (searchState) {
@@ -61,11 +71,13 @@ class MusicPlayerViewModel(
             is VibeSearchState.Fused -> searchState.hits
             else -> emptyList()
         }
+        val anchor = (searchState as? VibeSearchState.Fused)?.anchor
 
         LibraryState(
             songs = if (query.isBlank()) songs else hits.map { it.track },
             query = query,
             artists = artists,
+            searchAnchor = anchor
         )
     }
 
@@ -100,14 +112,40 @@ class MusicPlayerViewModel(
         if (vm != ErrorState.None) vm else player   // ошибки VM (загрузка/активация) приоритетнее
     }
 
+    private val indexerUi: Flow<IndexerUiState> = indexer.phase.map { phase ->
+        when (phase) {
+            IndexerPhase.Idle -> IndexerUiState.Off
+            IndexerPhase.Queued -> IndexerUiState.Bootstrapping(0, tuning.minViable)
+            is IndexerPhase.Bootstrapping -> IndexerUiState.Bootstrapping(phase.encoded, phase.minViable)
+            is IndexerPhase.Running -> IndexerUiState.Running(phase.encoded, phase.budget)
+            is IndexerPhase.Paused -> IndexerUiState.Ready
+        }
+    }
+
+    private data class MixAreaState(val mix: MixUiState, val indexer: IndexerUiState)
+    private val mixArea = combine(mixState, indexerUi) { m, i -> MixAreaState(m, i) }
+
+
     val uiState: StateFlow<PlayerUiState> = combine(
-        playerCore, libraryState, feedbackState, mixState, effectiveError
-    ) { core, lib, fb, mix, error ->
+        playerCore,
+        libraryState,
+        feedbackState,
+        mixArea,
+        effectiveError,
+    ) { core, lib, fb, area, error ->
         PlayerUiState(
-            songs = lib.songs, searchQuery = lib.query, artists = lib.artists,
-            currentTrack = core.currentTrack, isPlaying = core.isPlaying,
-            positionMs = core.positionMs, isCurrentTrackLiked = fb.isLiked, isCurrentTrackDisliked = fb.isDisliked,
-            errorState = error, mix = mix,
+            songs = lib.songs,
+            searchQuery = lib.query,
+            searchAnchor = lib.searchAnchor,
+            artists = lib.artists,
+            currentTrack = core.currentTrack,
+            isPlaying = core.isPlaying,
+            positionMs = core.positionMs,
+            isCurrentTrackLiked = fb.isLiked,
+            isCurrentTrackDisliked = fb.isDisliked,
+            errorState = error,
+            mix = area.mix,
+            indexer = area.indexer,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlayerUiState())
 
@@ -123,13 +161,15 @@ class MusicPlayerViewModel(
 
                     vibeSearchEngine.onLibraryUpdated(tracks)
 
-                    // При каждом холодном старте приложения это будут новые 50 треков
-                    val randomSubsetForMix = tracks.shuffled().take(50)
-                    // фон: список показываем, не ждём кодирования
-                    launch {
-                        candidates.indexCollection(randomSubsetForMix)
+                    if (tuning.useStreamingIndexer) {
+                        // seed — не suspend: сам ждёт startDelayMs в application scope.
+                        // НЕ оборачивать в viewModelScope.launch — бессмысленно и вводит в заблуждение.
+                        indexer.seed(tracks)
+                    } else {
+                        // Старый путь — откат.
+                        // При каждом холодном старте приложения это будут новые 50 треков
+                        launch { candidates.indexCollection(tracks.shuffled().take(50)) }
                     }
-//                    launch { candidates.indexCollection(tracks) }
                 },
                 onFailure = { e ->
                     _vmError.value = ErrorState.GenericError("Ошибка чтения файлов: ${e.message}")
@@ -153,7 +193,7 @@ class MusicPlayerViewModel(
             _session.value = null
 
             // Создаем новую волну
-            val session = mixSessionFactory.create()
+            val session = mixSessionFactory.create(_songs.value.size)
             if (session.activate(seed)) {
                 _session.value = session
             } else {

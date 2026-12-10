@@ -59,3 +59,21 @@ sealed interface MixMsg {
     data class Feedback(val event: PlaybackEvent) : MixMsg
     data class Shutdown(val ack: CompletableDeferred<Unit>) : MixMsg
 }
+
+// 6. Индексация
+
+/** Отпечаток источника: изменился файл или модель — вектор протух. */
+data class TrackFingerprint(
+    val uri: String,
+    val lastModified: Long,
+    val size: Long,
+    val modelVersion: String,
+)
+
+/** Готовая единица индекса: результат кодирования одного трека. */
+data class EncodedTrack(
+    val id: TrackId,
+    val track: Track,
+    val fingerprint: TrackFingerprint,
+    val vec: Vec,
+)

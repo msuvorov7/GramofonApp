@@ -36,6 +36,8 @@ class SmartMixSessionImpl(
     private val profileStore: ProfileStore,
     dispatchers: DispatcherProvider,
     private val playedWindowMax: Int = 20,
+    private val recentRepeatRadius: Int,
+    private val minViable: Int,
 ) : SmartMixSession, MixControl {
 
     private val sessionScope = CoroutineScope(SupervisorJob() + dispatchers.default.limitedParallelism(1))
@@ -63,7 +65,11 @@ class SmartMixSessionImpl(
     }
 
     override suspend fun activate(seed: Track?): Boolean {
-        if (sessionId != null || !candidates.isReady) return false
+        if (sessionId != null) return false
+        if (candidates.size < minViable) {
+            Log.d("SmartMixSession", "gate: ${candidates.size}/$minViable векторов — микс ещё рано")
+            return false
+        }
         Log.d("SmartMixSession", "Activating SmartMix...")
         Log.d("SmartMixSession", "Seed: ${seed?.title}")
 

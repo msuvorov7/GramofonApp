@@ -44,14 +44,6 @@ interface SmartMixAgent {
     fun setAnchor(vector: Vec)
 }
 
-interface CandidateSource {
-    val isReady: Boolean
-    suspend fun indexCollection(tracks: List<Track>)  // фоновый кодировщик
-    suspend fun nearest(vector: Vec, exclude: Set<TrackId>, k: Int): List<ScoredTrack>
-    suspend fun centroid(): Vec?   // стартовый вайб при отсутствии профиля
-    fun getVector(trackId: TrackId): Vec?
-}
-
 // --- 3. ФАСАД ДЛЯ VIEWMODEL ---
 
 interface MixControl {

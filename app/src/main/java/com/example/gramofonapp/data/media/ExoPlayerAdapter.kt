@@ -368,9 +368,22 @@ class ExoPlayerAdapter(private val context: Context) : PlaybackControl, MixQueue
     override suspend fun enqueueTail(tracks: List<Track>) {
         ensureConnected()
         withContext(Dispatchers.Main.immediate) {
-            controller?.addMediaItems(tracks.map { toMediaItem(it) })   // одна транзакция
+            val ctrl = controller ?: return@withContext
+            val upcomingIds = (0 until ctrl.mediaItemCount)
+                .mapNotNull { i -> if (i > ctrl.currentMediaItemIndex)
+                    ctrl.getMediaItemAt(i).mediaId.toLongOrNull() else null }
+                .toSet()
+            val currentId = currentCache?.id
+            val rejected = tracks.filter { it.id in upcomingIds || it.id == currentId }
+            if (rejected.isNotEmpty()) {
+                Log.w("MixQueueGateway", "enqueueTail: ДУБЛИ отклонены: " +
+                        "${rejected.map { "#${it.id} '${it.title}'" }}")
+            }
+            val toAdd = tracks.filter { it.id !in upcomingIds && it.id != currentId }
+            if (toAdd.isNotEmpty()) ctrl.addMediaItems(toAdd.map { toMediaItem(it) })
         }
     }
+
 
     override suspend fun replaceNext(track: Track) = withContext(Dispatchers.Main.immediate) {
         ensureConnected()

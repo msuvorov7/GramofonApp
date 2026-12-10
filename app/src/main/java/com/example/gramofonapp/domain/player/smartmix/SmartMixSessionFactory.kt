@@ -16,10 +16,11 @@ class SmartMixSessionFactory(
     private val rewardPolicy: RewardPolicy,
     private val telemetry: TelemetrySink,
     private val profileStore: ProfileStore,
+    private val indexer: MixIndexer,
     private val dispatchers: DispatcherProvider,
     private val tuning: MixTuning,
 ) {
-    fun create(): SmartMixSession {
+    fun create(librarySize: Int): SmartMixSession {
         // ИНВАРИАНТ: ровно один агент на сессию. Один экземпляр делится
         // между MixQuery (proposeTarget) и сессией (learn). Два агента =
         // микс «не учится» без единого краша — якорь двигается в одном
@@ -36,8 +37,10 @@ class SmartMixSessionFactory(
                 gateway = gateway,
                 agent = agent,          // тот же экземпляр
                 candidates = candidates,
+                onPoolExhausted = { indexer.expand() },
                 bufferMin = tuning.bufferMin,
                 topK = tuning.topK,
+                diversityK = tuning.mixDiversityK,
             ),
             gateway = gateway,
             candidates = candidates,
@@ -46,6 +49,8 @@ class SmartMixSessionFactory(
             profileStore = profileStore,
             dispatchers = dispatchers,
             playedWindowMax = tuning.playedWindowMax,
+            recentRepeatRadius = tuning.recentRepeatRadius,
+            minViable = minOf(tuning.minViable, librarySize).coerceAtLeast(1),
         )
     }
 }
