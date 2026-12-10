@@ -1,6 +1,7 @@
 package com.example.gramofonapp.domain.player.smartmix
 
 import com.example.gramofonapp.domain.models.Track
+import com.example.gramofonapp.domain.player.vibesearch.SearchAnchor
 
 
 /**
@@ -20,6 +21,7 @@ interface SmartMixSession : MixControl {
      * Одноразовая: повторный вызов на живой сессии вернёт false.
      */
     suspend fun activate(seed: Track? = null): Boolean
+    suspend fun activate(anchor: SearchAnchor): Boolean
 
     /**
      * Штатное выключение. Suspend-гарантия: к моменту возврата выполнены

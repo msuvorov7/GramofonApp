@@ -3,6 +3,7 @@ package com.example.gramofonapp.domain.player.smartmix
 import android.util.Log
 import com.example.gramofonapp.data.telemetry.ProfileStore
 import com.example.gramofonapp.domain.models.Track
+import com.example.gramofonapp.domain.player.vibesearch.SearchAnchor
 import com.example.gramofonapp.domain.telemetry.Decision
 import com.example.gramofonapp.domain.telemetry.QueueInvalidated
 import com.example.gramofonapp.domain.telemetry.RewardObserved
@@ -90,8 +91,8 @@ class SmartMixSessionImpl(
             // Сценарий: Запуск SMART MIX
             // Якорь уже стоит на globalProfile (после restore).
             // Ищем ближайший к нему трек для старта.
-            startTrack = candidates.nearest(agent.snapshot().preferenceVector, emptySet(), 1)
-                .firstOrNull()?.track
+            startTrack = candidates.nearest(agent.snapshot().preferenceVector, emptySet(), 7)
+                .randomOrNull()?.track
                 ?: return false
             Log.d("SmartMixSession", "Smart Mix started from Global Profile.")
         }
@@ -104,6 +105,41 @@ class SmartMixSessionImpl(
         eventsJob = sessionScope.launch {
             gateway.events.collect { mailbox.trySend(MixMsg.Player(it)) }
         }
+        mixQuery.seed(startTrack)
+        telemetry.log(SessionLifecycle(sessionId!!, SessionPhase.ACTIVE))
+        updateState()
+        return true
+    }
+
+    override suspend fun activate(anchor: SearchAnchor): Boolean {
+        if (sessionId != null || !candidates.isReady) return false
+
+        Log.d("SmartMixSession", "Activating SmartMix from Vibe Search...")
+        Log.d("SmartMixSession", "Vibe: ${anchor.label}")
+
+        // 1. Восстанавливаем профиль (чисто для истории, Якорь мы сейчас перепишем)
+        val snapshot = profileStore.load()
+            ?.takeIf { it.modelVersion == DefaultSmartMixAgent.MODEL_VERSION }
+            ?: AgentSnapshot(candidates.centroid() ?: return false, DefaultSmartMixAgent.MODEL_VERSION, 0L)
+        agent.restore(snapshot)
+
+        // 2. Ставим Якорь в вектор из поиска
+        agent.setAnchor(anchor.embedding)
+
+        // 3. Ищем ближайший трек к этому вектору для старта
+        val startTrack = candidates.nearest(anchor.embedding, emptySet(), 5)
+            .randomOrNull()?.track
+            ?: return false
+
+        sessionId = UUID.randomUUID().toString()
+        playedWindow.clear()
+        currentTrackId = null
+        lastRationale = anchor.label // Сохраняем текст запроса для UI
+
+        eventsJob = sessionScope.launch {
+            gateway.events.collect { mailbox.trySend(MixMsg.Player(it)) }
+        }
+
         mixQuery.seed(startTrack)
         telemetry.log(SessionLifecycle(sessionId!!, SessionPhase.ACTIVE))
         updateState()
@@ -164,8 +200,9 @@ class SmartMixSessionImpl(
                 telemetry.log(RewardObserved(sessionId!!, e, reward, lastRationale))
 
                 val window: Set<TrackId> = playedWindow.toSet()
-                val decisions = if (reward.isNegative) mixQuery.replaceNext(window)
-                else mixQuery.ensureBuffered(window)
+                val recent: Set<TrackId> = playedWindow.toList().takeLast(recentRepeatRadius).toSet()
+                val decisions = if (reward.isNegative) mixQuery.replaceNext(window, recent)
+                else mixQuery.ensureBuffered(window, recent)
                 decisions.forEach { d ->
                     lastRationale = d.target.rationale
                     telemetry.log(Decision(sessionId!!, d.target, TrackId(d.chosen?.id ?: -1), d.target.isExploration))
