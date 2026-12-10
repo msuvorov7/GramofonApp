@@ -169,6 +169,22 @@ class MusicPlayerViewModel(
         viewModelScope.launch { session.deactivate() } // финализация фоном
     }
 
+    fun startVibeMix(anchor: SearchAnchor) {
+        viewModelScope.launch {
+            // Если микс уже играет, убиваем старую сессию!
+            _session.value?.shutdown()
+            _session.value = null
+
+            val session = mixSessionFactory.create(_songs.value.size)
+            if (session.activate(anchor)) {
+                _session.value = session
+            } else {
+                session.shutdown()
+                _vmError.value = ErrorState.GenericError("Ошибка старта волны")
+            }
+        }
+    }
+
     fun dislikeCurrent() {
         val trackId = uiState.value.currentTrack?.id ?: return
         if (_dislikedTrackId.value == TrackId(trackId)) return   // guard: не спамить learn на двойной клик

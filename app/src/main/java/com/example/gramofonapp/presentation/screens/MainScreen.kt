@@ -23,8 +23,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.gramofonapp.domain.models.Track
 import com.example.gramofonapp.domain.player.smartmix.TrackId
+import com.example.gramofonapp.domain.player.vibesearch.SearchAnchor
 import com.example.gramofonapp.presentation.components.ExpandableSearchBar
 import com.example.gramofonapp.presentation.components.MiniPlayer
 import com.example.gramofonapp.presentation.components.SmartMixBanner
@@ -112,6 +115,7 @@ fun MainScreen(viewModel: MusicPlayerViewModel = koinViewModel()) {
             onPrev = { viewModel.previous() },
             onSmartMixClick = { viewModel.startSmartMix(seed = null) }, // Запуск без контекста
             onSmartMixFromTrack = { viewModel.startSmartMix(it) },
+            onSmartMixFromVibe = { viewModel.startVibeMix(it)},
             onRandomPlaylistClick = {viewModel.startRandomPlaylist(seed = null)},
             onSeek = { viewModel.seekTo(it) },
             onLikeToggle = { trackId -> viewModel.toggleLike(TrackId(trackId)) },
@@ -147,6 +151,7 @@ fun MusicPlayerContent(
     onPrev: () -> Unit,
     onSmartMixClick: () -> Unit,
     onSmartMixFromTrack: (Track) -> Unit,
+    onSmartMixFromVibe: (SearchAnchor) -> Unit,
     onRandomPlaylistClick: () -> Unit,
     onSeek: (Long) -> Unit,
     onLikeToggle: (Long) -> Unit,
@@ -226,9 +231,19 @@ fun MusicPlayerContent(
                     }
                 )
                 SmartMixBanner(
+                    title = if (isSearchActive) "Волна: ${uiState.searchQuery}" else "Smart Mix",
+                    subtitle = if (isSearchActive) "Бесконечный поток по запросу" else "Умный поток на основе ваших вкусов",
+                    icon = if (isSearchActive) Icons.Default.Waves else Icons.Default.AutoAwesome,
+                    indexerState = uiState.indexer,
                     onPlayClick = {
                         focusManager.clearFocus()
-                        onSmartMixClick()
+                        if (isSearchActive) {
+                            uiState.searchAnchor?.let { anchor ->
+                                onSmartMixFromVibe(anchor)
+                            }
+                        } else {
+                            onSmartMixClick()
+                        }
                     }
                 )
                 Row(
@@ -273,7 +288,11 @@ fun MusicPlayerContent(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(bottom = 16.dp)
                 ) {
-                    items(uiState.songs) { song ->
+                    items(
+                        items = uiState.songs,
+                        key = { it.id },
+                        contentType = { "track" },
+                    ){ song ->
                         TrackItem(
                             track = song,
                             isScrolling = isScrolling,
