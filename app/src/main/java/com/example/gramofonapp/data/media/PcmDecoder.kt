@@ -5,11 +5,23 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.Build
 import android.util.Log
+import androidx.annotation.RequiresApi
 
 
-class PcmDecoder(private val context: Context) {
-    fun extractAudioFeatures(uriString: String): FloatArray? {
+/**
+ * Декодирование аудио: uri -> PCM (моно, float, -1..1).
+ * Реализация не хранит состояния между вызовами — безопасно звать из N корутин.
+ */
+interface PcmDecoder {
+    @RequiresApi(Build.VERSION_CODES.Q)
+    fun extractAudioFeatures(uriString: String): FloatArray?
+}
+
+class MediaCodecPcmDecoder(private val context: Context) : PcmDecoder {
+    @RequiresApi(Build.VERSION_CODES.Q)
+    override fun extractAudioFeatures(uriString: String): FloatArray? {
         val tInitStart = System.currentTimeMillis()
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
