@@ -8,9 +8,22 @@ import java.nio.MappedByteBuffer
 import java.nio.channels.FileChannel
 
 
-class EmbeddingModel(context: Context) {
+/**
+ * Инференс эмбеддингов: PCM (моно 48 кГц, ровно [dim] сэмплов) -> вектор [dim].
+ * НЕ потокобезопасен (TFLite Interpreter): строго один потребитель за раз —
+ * это контракт, который обеспечивает StreamingIndexer (шаг 3).
+ */
+interface EmbeddingModel {
+    val modelVersion: String
+    val dim: Int
+    fun getEmbedding(pcm: FloatArray): FloatArray?
+    fun close()
+}
+
+class TFLiteEmbeddingModel(context: Context) : EmbeddingModel {
     private var interpreter: Interpreter? = null
-    val modelVersion: String = "mobilenet_v3_distilled_v1"
+    override val modelVersion: String = "mobilenet_v3_distilled_v1"
+    override val dim: Int = 512
 
     init {
         // Загружаем TFLite модель из assets прямо в память
@@ -28,10 +41,10 @@ class EmbeddingModel(context: Context) {
         interpreter = Interpreter(mappedByteBuffer, options)
     }
 
-    fun getEmbedding(pcmData: FloatArray): FloatArray? {
+    override fun getEmbedding(pcm: FloatArray): FloatArray? {
         val totalStart = System.currentTimeMillis()
 
-        val inputArray = arrayOf(pcmData)
+        val inputArray = arrayOf(pcm)
         val outputArray = arrayOf(FloatArray(512))
         return try {
             interpreter?.run(inputArray, outputArray)
@@ -47,7 +60,7 @@ class EmbeddingModel(context: Context) {
         }
     }
 
-    fun close() {
+    override fun close() {
         interpreter?.close()
     }
 }
