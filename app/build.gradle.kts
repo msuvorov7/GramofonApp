@@ -117,4 +117,7 @@ dependencies {
     // TFLite Task Library для обработки текста (Токенизатор)
 //    implementation("org.tensorflow:tensorflow-lite-task-text:0.4.4")
 
+    // Palette API для извлечения доминантного цвета из обложек
+    implementation("androidx.palette:palette-ktx:1.0.0")
+
 }

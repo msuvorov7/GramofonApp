@@ -56,14 +56,6 @@ class PlayerTypeConverters {
     }
 }
 
-//@Entity(
-//    tableName = "telemetry_events",
-//    indices = [
-//        Index(value = ["item_id"]),
-//        Index(value = ["timestamp"])
-//    ]
-//)
-
 @Entity(
     tableName = "telemetry_events",
     indices = [Index("session_id"), Index("event_type", "timestamp")]

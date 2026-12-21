@@ -1,6 +1,7 @@
 package com.example.gramofonapp.presentation.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,7 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.gramofonapp.domain.models.Track
-import com.example.gramofonapp.utils.AudioCoverRequest
+import com.example.gramofonapp.presentation.components.AlbumArt
 import com.example.gramofonapp.utils.formatTime
 
 
@@ -108,14 +109,10 @@ fun FullScreenPlayer(
                     .background(Color.LightGray.copy(alpha = 0.2f)),
                 contentAlignment = Alignment.Center
             ) {
-                AsyncImage(
-                    model = AudioCoverRequest(track.uri),
+                AlbumArt(
+                    path = track.albumArtPath,
                     contentDescription = "Album Art",
-                    contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
-                    // Заглушка, если картинки нет или она грузится
-                    error = rememberVectorPainter(Icons.Default.MusicNote),
-                    fallback = rememberVectorPainter(Icons.Default.MusicNote)
                 )
             }
 
@@ -135,7 +132,10 @@ fun FullScreenPlayer(
                         text = track.title,
                         style = MaterialTheme.typography.headlineMedium,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        modifier = Modifier.basicMarquee(
+                            iterations = Int.MAX_VALUE,   // крутится, пока играет трек
+                            repeatDelayMillis = 1_500,    // пауза перед стартом прокрутки
+                        ),
                     )
                     Text(
                         text = track.artist,
