@@ -19,6 +19,7 @@ class LocalAudioRepository(
             MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM,
+            MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.DATA,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DATE_MODIFIED,
@@ -33,6 +34,7 @@ class LocalAudioRepository(
         val titleCol = getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
         val artistCol = getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
         val albumCol = getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
+        val albumIdCol = getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
         val dataCol = getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
         val durationCol = getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
         val modifiedCol = getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
@@ -43,6 +45,7 @@ class LocalAudioRepository(
             title = getString(titleCol),
             artist = getString(artistCol),
             album = getString(albumCol),
+            albumId = getLong(albumIdCol),
             duration = getInt(durationCol),
             uri = getString(dataCol) ?: "",
             lastModified = getLong(modifiedCol),

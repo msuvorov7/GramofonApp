@@ -2,6 +2,7 @@ package com.example.gramofonapp.presentation.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.gramofonapp.data.thumbnails.ThumbnailCoordinator
 import com.example.gramofonapp.domain.models.ErrorState
 import com.example.gramofonapp.domain.models.Track
 import com.example.gramofonapp.domain.player.smartmix.CandidateSource
@@ -42,9 +43,10 @@ class MusicPlayerViewModel(
     private val indexer: MixIndexer,
     private val tuning: MixTuning,
     private val vibeSearchEngine: VibeSearchEngine,
+    private val thumbnailCoordinator: ThumbnailCoordinator,
 ) : ViewModel() {
 
-    private val _songs = MutableStateFlow<List<Track>>(emptyList())
+    private val _rawSongs = MutableStateFlow<List<Track>>(emptyList())
     private val _artists = MutableStateFlow<List<String>>(emptyList())
     private val _searchQuery = MutableStateFlow("")
     private val _vmError = MutableStateFlow<ErrorState>(ErrorState.None)
@@ -62,10 +64,29 @@ class MusicPlayerViewModel(
         val songs: List<Track>,
         val query: String,
         val artists: List<String>,
-        val searchAnchor: SearchAnchor?
+        val searchAnchor: SearchAnchor?,
+        val artPaths: Map<Long, String?>,
     )
 
-    private val libraryState = combine(_songs, _searchQuery, _artists, vibeSearchEngine.state) { songs, query, artists, searchState ->
+    /** Список с денормализованными путями обложек; пересобирается при дозревании кэша. */
+    private val songs = combine(_rawSongs, thumbnailCoordinator.cacheRevision) { raw, _ ->
+        val paths = thumbnailCoordinator.resolveAlbumPaths(raw)
+        raw.map { it.copy(albumArtPath = paths[it.albumId]) }
+    }
+
+    /** albumId → путь миниатюры; пересчитывается при дозревании кэша. */
+    private val artPaths: Flow<Map<Long, String?>> = combine(
+        _rawSongs, thumbnailCoordinator.cacheRevision,
+    ) { raw, _ -> thumbnailCoordinator.resolveAlbumPaths(raw) }
+
+    /** Список для UI: raw + денормализованные пути. */
+    private val songsWithArt = combine(_rawSongs, artPaths) { raw, paths ->
+        raw.map { it.copy(albumArtPath = paths[it.albumId]) }
+    }
+
+    private val libraryState = combine(
+        songs, _searchQuery, _artists, vibeSearchEngine.state, artPaths
+    ) { songs, query, artists, searchState, paths ->
         val hits = when (searchState) {
             is VibeSearchState.Partial -> searchState.hits
             is VibeSearchState.Fused -> searchState.hits
@@ -74,10 +95,12 @@ class MusicPlayerViewModel(
         val anchor = (searchState as? VibeSearchState.Fused)?.anchor
 
         LibraryState(
-            songs = if (query.isBlank()) songs else hits.map { it.track },
+            songs = if (query.isBlank()) songs
+                else hits.map { it.track.copy(albumArtPath = paths[it.track.albumId]) },
             query = query,
             artists = artists,
-            searchAnchor = anchor
+            searchAnchor = anchor,
+            artPaths = paths,
         )
     }
 
@@ -138,7 +161,9 @@ class MusicPlayerViewModel(
             searchQuery = lib.query,
             searchAnchor = lib.searchAnchor,
             artists = lib.artists,
-            currentTrack = core.currentTrack,
+            currentTrack = core.currentTrack?.let { c ->
+                c.copy(albumArtPath = lib.artPaths[c.albumId])
+            },
             isPlaying = core.isPlaying,
             positionMs = core.positionMs,
             isCurrentTrackLiked = fb.isLiked,
@@ -155,12 +180,13 @@ class MusicPlayerViewModel(
         viewModelScope.launch {
             audioRepository.getAudioFiles().fold(
                 onSuccess = { tracks ->
-                    _songs.value = tracks
+                    _rawSongs.value = tracks
                     _artists.value = tracks.map { it.artist.trim() }
                         .filter { it.isNotEmpty() }.distinct().sorted()
 
                     vibeSearchEngine.onLibraryUpdated(tracks)
 
+                    thumbnailCoordinator.reconcileSeed(tracks) // миниатюры: reconcile + enqueue (мгновенно)
                     if (tuning.useStreamingIndexer) {
                         // seed — не suspend: сам ждёт startDelayMs в application scope.
                         // НЕ оборачивать в viewModelScope.launch — бессмысленно и вводит в заблуждение.
@@ -193,7 +219,7 @@ class MusicPlayerViewModel(
             _session.value = null
 
             // Создаем новую волну
-            val session = mixSessionFactory.create(_songs.value.size)
+            val session = mixSessionFactory.create(_rawSongs.value.size)
             if (session.activate(seed)) {
                 _session.value = session
             } else {
@@ -215,7 +241,7 @@ class MusicPlayerViewModel(
             _session.value?.shutdown()
             _session.value = null
 
-            val session = mixSessionFactory.create(_songs.value.size)
+            val session = mixSessionFactory.create(_rawSongs.value.size)
             if (session.activate(anchor)) {
                 _session.value = session
             } else {

@@ -31,12 +31,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.gramofonapp.domain.models.Track
-import com.example.gramofonapp.utils.AudioCoverRequest
+import java.io.File
 
 @Composable
 fun TrackItem(
     track: Track,
-    isScrolling: Boolean,
     onClick: () -> Unit,
     onSmartMixFromHere: () -> Unit
     ) {
@@ -55,26 +54,11 @@ fun TrackItem(
                 .background(Color.LightGray.copy(alpha = 0.3f)),
             contentAlignment = Alignment.Center
         ) {
-            // Если список летит, мы даже не пытаемся вызвать AsyncImage.
-            // Показываем заглушку (ноту).
-            if (isScrolling) {
-                Icon(
-                    imageVector = Icons.Default.MusicNote,
-                    contentDescription = "Loading...",
-                    tint = Color.Gray
-                )
-            } else {
-                // Когда скролл остановился - грузим картинку
-                AsyncImage(
-                    model = AudioCoverRequest(track.uri), // Просто передаем строку URI! Coil сделает всё сам.
-                    contentDescription = "Album Art",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                    // Заглушка, если картинки нет или она грузится
-                    error = rememberVectorPainter(Icons.Default.MusicNote),
-                    fallback = rememberVectorPainter(Icons.Default.MusicNote)
-                )
-            }
+            AlbumArt(
+                path = track.albumArtPath,
+                contentDescription = "Album Art",
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
         Spacer(modifier = Modifier.width(16.dp))

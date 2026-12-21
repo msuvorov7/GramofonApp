@@ -83,7 +83,6 @@ fun ExpandableSearchBar(
                     items(searchResults) { track ->
                         TrackItem(
                             track = track,
-                            isScrolling = isScrolling,
                             onClick = {
                                 focusManager.clearFocus()
                                 isSearchActive = false // Закрываем поиск после выбора

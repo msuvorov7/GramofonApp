@@ -36,6 +36,7 @@ class StreamingIndexer(
     private val scope: CoroutineScope,          // application scope: переживает ViewModel
     private val policy: IndexerPolicy,
     private val minViable: Int,                 // из MixTuning — общий с сессией порог
+    private val pumpDriver: PumpDriver = PumpDriver { step -> while (step()) yield() },
 ) : MixIndexer {
 
     private companion object {
@@ -73,7 +74,8 @@ class StreamingIndexer(
 
             if (plan.toEncode.isEmpty()) {
                 Log.d(TAG, "seed: нечего кодировать (removed=${plan.toRemove.size})")
-                if (_phase.value !is IndexerPhase.Idle) launchPump()  // довести фазу до Paused
+//                if (_phase.value !is IndexerPhase.Idle) launchPump()  // довести фазу до Paused
+                launchPump()
                 return@launch
             }
 
@@ -109,30 +111,64 @@ class StreamingIndexer(
     private suspend fun pump() = pumpMutex.withLock {
         val t0 = android.os.SystemClock.elapsedRealtime()
 
-        while (true) {
-            // Бутстрап-гарантия: до minViable идём вне бюджета.
-            // Бюджет — ручка разнообразия, а не право фичи на существование.
-            val bootstrapping = encodedTotal < effectiveMinViable
-            val batch = queue.nextBatch(policy.batchSize, ignoreBudget = bootstrapping)
-            if (batch.isEmpty()) break
-
-            updatePhase()   // Queued -> Bootstrapping: только когда есть реальная работа
-
-            val workers = if (isPlaying.value) policy.workersPlaying else policy.workersIdle
-            val fresh = encoder.encode(batch, workers)
-            writer.merge(fresh)
-            encodedTotal += fresh.size
-            failedTotal += batch.size - fresh.size
-            updatePhase()
-            Log.d(TAG, "batch: +${fresh.size}, failed=${batch.size - fresh.size}, " +
-                    "encoded=$encodedTotal, budget=${queue.currentBudget}, workers=$workers")
-            yield()
-        }
+        pumpDriver.drive { step() }
 
         _phase.value = IndexerPhase.Paused(canExpand = !queue.isExhausted)
         Log.d(TAG, "paused: encoded=$encodedTotal, failed=$failedTotal, " +
                 "canExpand=${!queue.isExhausted}, wall=${android.os.SystemClock.elapsedRealtime() - t0}ms")
     }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private suspend fun step(): Boolean {
+        // Бутстрап-гарантия: до minViable идём вне бюджета.
+        // Бюджет — ручка разнообразия, а не право фичи на существование.
+        val bootstrapping = encodedTotal < effectiveMinViable
+        val batch = queue.nextBatch(policy.batchSize, ignoreBudget = bootstrapping)
+        if (batch.isEmpty()) return false
+
+        updatePhase()   // Queued -> Bootstrapping: только когда есть реальная работа
+
+        val workers = if (isPlaying.value) policy.workersPlaying else policy.workersIdle
+        val fresh = encoder.encode(batch, workers)
+        writer.merge(fresh)
+        encodedTotal += fresh.size
+        failedTotal += batch.size - fresh.size
+        updatePhase()
+        Log.d(TAG, "batch: +${fresh.size}, failed=${batch.size - fresh.size}, " +
+                "encoded=$encodedTotal, budget=${queue.currentBudget}, workers=$workers")
+        return true
+    }
+
+//    @RequiresApi(Build.VERSION_CODES.Q)
+//    private suspend fun pump() = pumpMutex.withLock {
+//        val t0 = android.os.SystemClock.elapsedRealtime()
+//
+//        while (true) {
+//            // Бутстрап-гарантия: до minViable идём вне бюджета.
+//            // Бюджет — ручка разнообразия, а не право фичи на существование.
+//            val bootstrapping = encodedTotal < effectiveMinViable
+//            val batch = queue.nextBatch(policy.batchSize, ignoreBudget = bootstrapping)
+//            if (batch.isEmpty()) break
+//
+//            updatePhase()   // Queued -> Bootstrapping: только когда есть реальная работа
+//
+//            val workers = if (isPlaying.value) policy.workersPlaying else policy.workersIdle
+//            val fresh = encoder.encode(batch, workers)
+//            writer.merge(fresh)
+//            encodedTotal += fresh.size
+//            failedTotal += batch.size - fresh.size
+//            updatePhase()
+//            Log.d(TAG, "batch: +${fresh.size}, failed=${batch.size - fresh.size}, " +
+//                    "encoded=$encodedTotal, budget=${queue.currentBudget}, workers=$workers")
+//            yield()
+//        }
+//
+//        _phase.value = IndexerPhase.Paused(canExpand = !queue.isExhausted)
+//        Log.d(TAG, "paused: encoded=$encodedTotal, failed=$failedTotal, " +
+//                "canExpand=${!queue.isExhausted}, wall=${android.os.SystemClock.elapsedRealtime() - t0}ms")
+//    }
+
+
 
 
     private fun updatePhase() {

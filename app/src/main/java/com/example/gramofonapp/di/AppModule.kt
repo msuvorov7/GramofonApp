@@ -1,6 +1,7 @@
 package com.example.gramofonapp.di
 
 import com.example.gramofonapp.data.db.PlayerDatabase
+import com.example.gramofonapp.data.indexing.PumpDriver
 import com.example.gramofonapp.data.indexing.StreamingIndexer
 import com.example.gramofonapp.data.indexing.TrackEncoder
 import com.example.gramofonapp.data.media.ExoPlayerAdapter
@@ -14,6 +15,11 @@ import com.example.gramofonapp.data.telemetry.ProfileStore
 import com.example.gramofonapp.data.telemetry.RoomProfileStore
 import com.example.gramofonapp.data.telemetry.RoomTelemetryReader
 import com.example.gramofonapp.data.telemetry.RoomTelemetrySink
+import com.example.gramofonapp.data.thumbnails.ThumbnailCoordinator
+import com.example.gramofonapp.data.thumbnails.ThumbnailExtractor
+import com.example.gramofonapp.data.thumbnails.ThumbnailInterleaveDriver
+import com.example.gramofonapp.data.thumbnails.ThumbnailLane
+import com.example.gramofonapp.data.thumbnails.ThumbnailStore
 import com.example.gramofonapp.domain.player.smartmix.CandidateIndexWriter
 import com.example.gramofonapp.domain.player.smartmix.CandidateSource
 import com.example.gramofonapp.domain.player.smartmix.DefaultCandidateSource
@@ -103,6 +109,7 @@ val appModule = module {
             scope = get(qualifier = ApplicationScope),
             policy = get(),
             minViable = get<MixTuning>().minViable,
+            pumpDriver = get()
         )
     }
 
@@ -139,7 +146,15 @@ val appModule = module {
             indexer = get(),
             tuning = get(),
             vibeSearchEngine = get(),
+            thumbnailCoordinator = get(),
         )
     }
     viewModel { DebugTelemetryViewModel(get()) }
+
+    // ---------- 10. Thumbnails ----------
+    single { ThumbnailStore(androidContext()) }
+    single { ThumbnailExtractor(get()) }
+    single { ThumbnailLane(get()) }
+    single { ThumbnailCoordinator(get(), get()) }
+    single<PumpDriver> { ThumbnailInterleaveDriver(get()) }
 }

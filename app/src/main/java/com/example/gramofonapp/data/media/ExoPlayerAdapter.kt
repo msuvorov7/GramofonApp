@@ -413,6 +413,7 @@ class ExoPlayerAdapter(private val context: Context) : PlaybackControl, MixQueue
     private fun toMediaItem(item: Track): MediaItem {
         val extras = Bundle().apply {
             putInt("track_duration", item.duration)
+            putLong("album_id", item.albumId)
         }
 
         val metadata = MediaMetadata.Builder()
@@ -438,6 +439,7 @@ class ExoPlayerAdapter(private val context: Context) : PlaybackControl, MixQueue
             title = metadata.title?.toString() ?: "Unknown",
             artist = metadata.artist?.toString() ?: "Unknown",
             album = metadata.albumTitle?.toString(),
+            albumId = metadata.extras?.getLong("album_id") ?: 0L,
             duration = metadata.extras?.getInt("track_duration") ?: 0,
             uri = this.localConfiguration?.uri?.toString() ?: ""
         )

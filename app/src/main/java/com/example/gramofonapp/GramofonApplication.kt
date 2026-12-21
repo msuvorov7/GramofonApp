@@ -3,12 +3,11 @@ package com.example.gramofonapp
 import android.app.Application
 import coil.ImageLoader
 import coil.ImageLoaderFactory
-import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.example.gramofonapp.di.appModule
-import com.example.gramofonapp.utils.AudioAlbumArtFetcher
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
+
 
 class GramofonApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
@@ -18,22 +17,21 @@ class GramofonApplication : Application(), ImageLoaderFactory {
             androidContext(this@GramofonApplication)
             modules(appModule)
         }
+
+        // ВРЕМЕННО, удалить в T5: smoke-прогон экстрактора
+//        val koin = GlobalContext.get()
+//        koin.get<CoroutineScope>(named("ApplicationScope")).launch {
+//            ThumbnailSmokeTest(
+//                repository = koin.get<AudioRepository>(),
+//                store = koin.get<ThumbnailStore>(),
+//                extractor = koin.get<ThumbnailExtractor>(),
+//            ).run()
+//        }
     }
 
     override fun newImageLoader(): ImageLoader {
         return ImageLoader.Builder(this)
-            .components {
-                add(AudioAlbumArtFetcher.Factory()) // Регистрируем наш извлекатель обложек
-            }
-            .crossfade(true) // Плавное появление картинок
-            // Добавляем кэш на диск, чтобы Coil сохранял извлеченные обложки
-            .diskCache {
-                DiskCache.Builder()
-                    .directory(cacheDir.resolve("image_cache"))
-                    .maxSizePercent(0.01) // 1% от свободного места на диске
-                    .build()
-            }
-            // Увеличиваем кэш в памяти
+            .crossfade(true)
             .memoryCache {
                 MemoryCache.Builder(this)
                     .maxSizePercent(0.15)

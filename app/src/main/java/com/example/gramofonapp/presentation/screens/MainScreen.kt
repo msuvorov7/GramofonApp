@@ -39,12 +39,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.gramofonapp.domain.models.Track
@@ -173,8 +175,10 @@ fun MusicPlayerContent(
     }
     // Создаем состояние списка
     val listState = rememberLazyListState()
-    // Определяем, летит ли список прямо сейчас
-    val isScrolling = listState.isScrollInProgress
+
+    var searchValue by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(""))
+    }
 
     Box(
         modifier = Modifier
@@ -213,19 +217,21 @@ fun MusicPlayerContent(
                 modifier = Modifier.fillMaxSize().padding(innerPadding)
             ) {
                 OutlinedTextField(
-                    value = uiState.searchQuery,
-                    onValueChange = { onSearchQueryChange(it) },
+                    value = searchValue,
+                    onValueChange = { newValue ->
+                        searchValue = newValue              // ← локально, мгновенно, с курсором
+                        onSearchQueryChange(newValue.text)  // ← наружу только текст, без трансформаций
+                    },
                     label = { Text("dark synthwave с женским вокалом...") },
                     modifier = Modifier.padding(16.dp).fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    // ДОБАВЛЯЕМ КРЕСТИК
                     trailingIcon = {
-                        if (uiState.searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchQueryChange("") }) {
-                                Icon(
-                                    imageVector = Icons.Default.Clear,
-                                    contentDescription = "Clear search"
-                                )
+                        if (searchValue.text.isNotEmpty()) {
+                            IconButton(onClick = {
+                                searchValue = TextFieldValue("")   // локальный сброс
+                                onSearchQueryChange("")
+                            }) {
+                                Icon(Icons.Default.Clear, contentDescription = "Clear search")
                             }
                         }
                     }
@@ -295,7 +301,6 @@ fun MusicPlayerContent(
                     ){ song ->
                         TrackItem(
                             track = song,
-                            isScrolling = isScrolling,
                             onClick = {
                                 focusManager.clearFocus()
                                 onTrackClick(song)
