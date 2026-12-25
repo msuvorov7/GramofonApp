@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 class LocalAudioRepository(
     private val contentResolver: ContentResolver
 ): AudioRepository {
+    private val HIDDEN_FOLDERS = listOf("NTGenerateRingtone", "NTGenerateNotification")
     companion object {
         // Выносим массив колонок, чтобы не пересоздавать его каждый раз
         private val TRACK_PROJECTION = arrayOf(
@@ -21,6 +22,7 @@ class LocalAudioRepository(
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.DATA,
+            MediaStore.Audio.Media.RELATIVE_PATH,
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.DATE_MODIFIED,
             MediaStore.Audio.Media.SIZE
@@ -53,10 +55,23 @@ class LocalAudioRepository(
         )
     }
 
+    private fun hiddenFoldersClause(): String? =
+        if (HIDDEN_FOLDERS.isEmpty()) null
+        else HIDDEN_FOLDERS.joinToString(" AND ") { folder ->
+            val path = folder.trim('/').replace("'", "''")  // экранирование на будущее
+            "(relative_path IS NULL OR relative_path NOT LIKE '$path/%')"
+        }
+
     override suspend fun getAudioFiles(): Result<List<Track>> = withContext(Dispatchers.IO) {
         runCatching {
             val songs = mutableListOf<Track>()
-            val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+            val selection = buildString {
+                append("${MediaStore.Audio.Media.IS_MUSIC} != 0")
+                append(" AND ${MediaStore.Audio.Media.IS_RINGTONE} == 0")
+                append(" AND ${MediaStore.Audio.Media.IS_NOTIFICATION} == 0")
+                append(" AND ${MediaStore.Audio.Media.IS_ALARM} == 0")
+                hiddenFoldersClause()?.let { append(" AND ").append(it) }
+            }
             val sortOrder = "${MediaStore.Audio.Media.ARTIST} ASC, " +
                     "${MediaStore.Audio.Media.ALBUM} ASC, " +
                     "${MediaStore.Audio.Media.TITLE} ASC"
